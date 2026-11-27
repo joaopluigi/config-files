@@ -4,6 +4,17 @@ import tailwindcss from '@tailwindcss/vite';
 
 const mcpProxyTarget = globalThis.process?.env.WORKLOG_MCP_PROXY_TARGET;
 
+const createBackendProxy = () => ({
+  target: mcpProxyTarget,
+  changeOrigin: true,
+  rewrite: (path) => path,
+  configure: (proxy) => {
+    proxy.on('proxyReq', (proxyReq) => {
+      proxyReq.setHeader('origin', mcpProxyTarget);
+    });
+  },
+});
+
 export default defineConfig({
   build: {
     outDir: 'dist',
@@ -15,16 +26,8 @@ export default defineConfig({
     strictPort: true,
     proxy: mcpProxyTarget
       ? {
-          '/mcp': {
-            target: mcpProxyTarget,
-            changeOrigin: true,
-            rewrite: (path) => path,
-            configure: (proxy) => {
-              proxy.on('proxyReq', (proxyReq) => {
-                proxyReq.setHeader('origin', mcpProxyTarget);
-              });
-            },
-          },
+          '/mcp': createBackendProxy(),
+          '/api': createBackendProxy(),
         }
       : undefined,
   },

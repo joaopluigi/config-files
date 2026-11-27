@@ -21,4 +21,27 @@ describe('Vite development server configuration', () => {
       changeOrigin: true,
     });
   });
+
+  it('proxies browser API requests to the backend with its accepted origin', () => {
+    const apiProxy = viteConfig.server.proxy['/api'];
+
+    expect(apiProxy).toMatchObject({
+      target: mcpProxyTarget,
+      changeOrigin: true,
+    });
+
+    const headers = {};
+    apiProxy.configure({
+      on(event, handler) {
+        expect(event).toBe('proxyReq');
+        handler({
+          setHeader(name, value) {
+            headers[name] = value;
+          },
+        });
+      },
+    });
+
+    expect(headers.origin).toBe(mcpProxyTarget);
+  });
 });
