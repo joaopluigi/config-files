@@ -63,6 +63,31 @@ describe('filterSessions', () => {
     ]);
     expect(filterSessions(sessions, '3', 'closed', Date.parse('2026-10-02T12:00:00Z'))).toEqual([]);
   });
+
+  it('projects force-closed sessions before applying the status filter', () => {
+    const forceClosedAt = '2026-09-30T12:10:00.000Z';
+    const forceClosed = { at: forceClosedAt, actor: 'viewer' };
+    expect(
+      filterSessions(
+        [{ ...sessions[0], peers: [{ id: 'peer-a', complete: false }] }],
+        'all',
+        'force-closed',
+        now,
+        { 'recent-open': forceClosed },
+      ),
+    ).toMatchObject([
+      {
+        orchestrationId: 'recent-open',
+        status: 'force-closed',
+        peers: [{ status: 'force-closed', complete: false }],
+      },
+    ]);
+    expect(
+      filterSessions(sessions, 'all', 'open', now, { 'recent-open': forceClosed }).map(
+        (session) => session.orchestrationId,
+      ),
+    ).toEqual(['old-open', 'invalid']);
+  });
 });
 
 describe('sortSessions', () => {

@@ -52,6 +52,35 @@ describe('SessionDetail', () => {
     expect(screen.getByRole('heading', { name: 'Peers (2/2)' })).toBeInTheDocument();
   });
 
+  it('counts force-closed unresolved peers as terminal without changing complete', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-09-30T12:10:00.000Z'));
+    render(
+      <SessionDetail
+        session={{
+          ...session,
+          status: 'force-closed',
+          duration: '2h 10m 0s',
+          peers: [
+            {
+              id: 'peer-a',
+              actor: 'A',
+              status: 'force-closed',
+              complete: false,
+              createdAt: '2026-09-30T11:00:00.000Z',
+              duration: '1h 10m 0s',
+            },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: 'Peers (1/1)' })).toBeInTheDocument();
+    expect(screen.getByText('1h 10m 0s')).toBeInTheDocument();
+    expect(screen.queryByText('Open')).not.toBeInTheDocument();
+    vi.useRealTimers();
+  });
+
   it('formats Started in the browser timezone without the source label', () => {
     const started = new Date(session.createdAt);
     const pad = (value) => String(value).padStart(2, '0');

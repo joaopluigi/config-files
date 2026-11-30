@@ -37,27 +37,40 @@ function forceClosedProjection(session, forceClosed) {
     closedAt,
     forceClosed,
     duration: fixedDuration(session.createdAt, closedAt) ?? session.duration ?? 'unavailable',
-    peers: (session.peers ?? []).map((peer) => ({
-      ...peer,
-      status: peer.status ?? 'force-closed',
-      closedAt: peer.closedAt ?? closedAt,
-      duration:
-        peer.duration ?? fixedDuration(peer.createdAt, peer.closedAt ?? closedAt) ?? 'unavailable',
-    })),
+    peers: (session.peers ?? []).map((peer) => {
+      const status = peer.status ?? (peer.complete ? 'closed' : 'open');
+      const unresolved = status === 'open';
+      return {
+        ...peer,
+        status: unresolved ? 'force-closed' : status,
+        closedAt: unresolved ? closedAt : peer.closedAt,
+        duration: unresolved
+          ? (fixedDuration(peer.createdAt, closedAt) ?? 'unavailable')
+          : (peer.duration ?? fixedDuration(peer.createdAt, peer.closedAt) ?? 'unavailable'),
+      };
+    }),
   };
 }
 
-export function filterSessions(sessions, dateFilter, statusFilter, now = Date.now()) {
+export function filterSessions(
+  sessions,
+  dateFilter,
+  statusFilter,
+  now = Date.now(),
+  forceClosedSessions = {},
+) {
   const dateOption = DATE_FILTERS.find((filter) => filter.key === dateFilter);
   const cutoff = dateOption?.hours ? now - dateOption.hours * 60 * 60 * 1000 : null;
-  return sessions.filter((session) => {
-    const status = session.status ?? (session.complete ? 'closed' : 'open');
-    const statusMatches = statusFilter === 'all' || status === statusFilter;
-    if (!statusMatches) return false;
-    if (!cutoff) return true;
-    const createdAt = Date.parse(session.createdAt);
-    return Number.isFinite(createdAt) && createdAt >= cutoff;
-  });
+  return sessions
+    .map((session) => forceClosedProjection(session, forceClosedSessions[session.orchestrationId]))
+    .filter((session) => {
+      const status = session.status ?? (session.complete ? 'closed' : 'open');
+      const statusMatches = statusFilter === 'all' || status === statusFilter;
+      if (!statusMatches) return false;
+      if (!cutoff) return true;
+      const createdAt = Date.parse(session.createdAt);
+      return Number.isFinite(createdAt) && createdAt >= cutoff;
+    });
 }
 
 export function sortSessions(sessions, sortFilter) {
@@ -205,10 +218,8 @@ export function WorklogViewerScreen({ client, refreshInterval = 3000 }) {
   const visibleSessions = useMemo(
     () =>
       sortSessions(
-        filterSessions(state.data.sessions, dateFilter, statusFilter, now),
+        filterSessions(state.data.sessions, dateFilter, statusFilter, now, forceClosedSessions),
         sortFilter,
-      ).map((session) =>
-        forceClosedProjection(session, forceClosedSessions[session.orchestrationId]),
       ),
     [state.data.sessions, dateFilter, statusFilter, sortFilter, now, forceClosedSessions],
   );

@@ -84,7 +84,9 @@ export function SessionDetail({ session }) {
   }, [session]);
   if (!session) return <p>Select a session.</p>;
   const peers = session.peers ?? [];
-  const closedPeers = peers.filter((peer) => peer.complete).length;
+  const closedPeers = peers.filter(
+    (peer) => peer.complete || lifecycleStatus(peer) !== 'open',
+  ).length;
   return (
     <article className="rounded-lg bg-white p-6 shadow-sm">
       <h2 className="text-2xl font-semibold">{session.goal}</h2>
