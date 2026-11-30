@@ -68,6 +68,8 @@ Never commit while any test or check fails.
    with the files it will include and its message. Do not run `git add` until this
    plan exists; if the plan is a single commit, say why the diff is one logical
    change.
-4. For each commit, in dependency order: stage only that commit's files (never a
+4. Before each commit, verify that a signing key is available to Git. Use `git
+   commit -S`; if signing fails, stop and do not continue.
+5. For each commit, in dependency order: stage only that commit's files (never a
    blanket `git add -A`, and never files that belong to another commit), then
    commit with a message following the format above.
