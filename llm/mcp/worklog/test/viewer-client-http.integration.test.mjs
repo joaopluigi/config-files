@@ -4,7 +4,6 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createViewerClient } from '../app/src/mcp/client.js';
-import { startHttp } from '../src/runtime/http.mjs';
 
 const orchestrationId = 'a1b2c3d4';
 const capabilityToken = 'fixture-session-capability-token';
@@ -37,6 +36,7 @@ test('real viewer client performs MCP initialize/list/detail with required Accep
   const previousRoot = process.env.WORKLOG_DIR;
   process.env.WORKLOG_DIR = fixtureRoot;
   await installFixture(fixtureRoot);
+  const { startHttp } = await import('../src/runtime/http.mjs');
   const started = await startHttp({ host: '127.0.0.1', port: 0, token: 'viewer-http-token' });
   try {
     const client = createViewerClient({

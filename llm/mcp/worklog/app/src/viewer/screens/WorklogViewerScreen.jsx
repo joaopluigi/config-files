@@ -20,6 +20,33 @@ const SORT_OPTIONS = [
   { key: 'updated', label: 'Last updated' },
 ];
 
+function fixedDuration(createdAt, closedAt) {
+  const started = Date.parse(createdAt);
+  const ended = Date.parse(closedAt);
+  if (!Number.isFinite(started) || !Number.isFinite(ended)) return null;
+  const seconds = Math.max(0, Math.floor((ended - started) / 1000));
+  return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m ${seconds % 60}s`;
+}
+
+function forceClosedProjection(session, forceClosed) {
+  if (!session || !forceClosed) return session;
+  const closedAt = forceClosed.at;
+  return {
+    ...session,
+    status: 'force-closed',
+    closedAt,
+    forceClosed,
+    duration: fixedDuration(session.createdAt, closedAt) ?? session.duration ?? 'unavailable',
+    peers: (session.peers ?? []).map((peer) => ({
+      ...peer,
+      status: peer.status ?? 'force-closed',
+      closedAt: peer.closedAt ?? closedAt,
+      duration:
+        peer.duration ?? fixedDuration(peer.createdAt, peer.closedAt ?? closedAt) ?? 'unavailable',
+    })),
+  };
+}
+
 export function filterSessions(sessions, dateFilter, statusFilter, now = Date.now()) {
   const dateOption = DATE_FILTERS.find((filter) => filter.key === dateFilter);
   const cutoff = dateOption?.hours ? now - dateOption.hours * 60 * 60 * 1000 : null;
@@ -105,6 +132,7 @@ export function WorklogViewerScreen({ client, refreshInterval = 3000 }) {
   const [statusFilter, setStatusFilter] = useState('all');
   const [sortFilter, setSortFilter] = useState('created');
   const [details, setDetails] = useState({});
+  const [forceClosedSessions, setForceClosedSessions] = useState({});
   const [forceClosing, setForceClosing] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const inFlight = useRef(false);
@@ -176,8 +204,13 @@ export function WorklogViewerScreen({ client, refreshInterval = 3000 }) {
 
   const visibleSessions = useMemo(
     () =>
-      sortSessions(filterSessions(state.data.sessions, dateFilter, statusFilter, now), sortFilter),
-    [state.data.sessions, dateFilter, statusFilter, sortFilter, now],
+      sortSessions(
+        filterSessions(state.data.sessions, dateFilter, statusFilter, now),
+        sortFilter,
+      ).map((session) =>
+        forceClosedProjection(session, forceClosedSessions[session.orchestrationId]),
+      ),
+    [state.data.sessions, dateFilter, statusFilter, sortFilter, now, forceClosedSessions],
   );
   const selectedVisible = visibleSessions.some(
     (session) => session.orchestrationId === state.selectedId,
@@ -206,15 +239,23 @@ export function WorklogViewerScreen({ client, refreshInterval = 3000 }) {
       disposed = true;
     };
   }, [client, state.selectedId, visibleSessions]);
-  const selected =
+  const selectedBase =
     details[state.selectedId] ??
     visibleSessions.find((session) => session.orchestrationId === state.selectedId);
+  const selected = forceClosedProjection(selectedBase, forceClosedSessions[state.selectedId]);
   const forceClose = async () => {
     if (!selected || typeof client.forceClose !== 'function') return;
     if (!window.confirm('Force-close this worklog? Unresolved work will remain visible.')) return;
     setForceClosing(true);
     try {
-      await client.forceClose(selected.orchestrationId);
+      const result = await client.forceClose(selected.orchestrationId);
+      const forceClosed = result?.forceClosed ?? result?.forcedClosed;
+      if (forceClosed?.at) {
+        setForceClosedSessions((current) => ({
+          ...current,
+          [selected.orchestrationId]: forceClosed,
+        }));
+      }
       await refresh();
     } catch (error) {
       setState((current) => ({ ...current, error: error.message }));
@@ -258,7 +299,11 @@ export function WorklogViewerScreen({ client, refreshInterval = 3000 }) {
         <button
           type="button"
           onClick={forceClose}
-          disabled={!selected || (selected.status ?? (selected.complete ? 'closed' : 'open')) !== 'open' || forceClosing}
+          disabled={
+            !selected ||
+            (selected.status ?? (selected.complete ? 'closed' : 'open')) !== 'open' ||
+            forceClosing
+          }
           className="rounded bg-red-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
         >
           {forceClosing ? 'Force-closing…' : 'Force close'}

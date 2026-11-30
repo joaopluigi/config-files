@@ -133,6 +133,8 @@ test('real viewer wire exposes safe metadata for list and detail models', async 
           done: session?.done,
           steps: session?.steps,
           complete: session?.complete,
+          status: session?.status,
+          closedAt: session?.closedAt,
           createdAt: session?.createdAt,
           duration: session?.duration,
           peers: session?.peers,
@@ -145,6 +147,8 @@ test('real viewer wire exposes safe metadata for list and detail models', async 
           done: 'the completed viewer model is safe to render',
           steps: ['collect evidence', 'close session'],
           complete: true,
+          status: 'closed',
+          closedAt: '2026-11-09T00:02:03.000Z',
           createdAt: '2026-11-09T00:00:00.000Z',
           duration: '0h 2m 3s',
           peers: [
@@ -171,6 +175,7 @@ test('real viewer wire exposes safe metadata for list and detail models', async 
                 },
               ],
               complete: true,
+              status: 'closed',
               duration: '0h 1m 0s',
             },
           ],
@@ -185,6 +190,8 @@ test('real viewer wire exposes safe metadata for list and detail models', async 
         const detail = await client.getSession(completedId);
         assert.equal(detail.orchestrationId, completedId);
         assert.equal(detail.workingDirectory, '/tmp/completed-project');
+        assert.equal(detail.status, 'closed');
+        assert.equal(detail.closedAt, '2026-11-09T00:02:03.000Z');
         assert.equal(detail.duration, '0h 2m 3s');
         assert.deepEqual(detail.peers, [
           {
@@ -210,6 +217,7 @@ test('real viewer wire exposes safe metadata for list and detail models', async 
               },
             ],
             complete: true,
+            status: 'closed',
             duration: '0h 1m 0s',
           },
         ]);
@@ -253,6 +261,8 @@ test('real viewer wire exposes safe metadata for list and detail models', async 
         const detail = await client.getSession(incompleteId);
         assert.equal(detail.orchestrationId, incompleteId);
         assert.equal(detail.complete, false);
+        assert.equal(detail.status, 'open');
+        assert.equal(detail.closedAt, null);
         assert.equal(detail.workingDirectory, '/tmp/incomplete-project');
         assert.equal(detail.duration, null);
         assert.deepEqual(detail.peers, []);

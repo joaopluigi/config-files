@@ -239,6 +239,41 @@ describe('WorklogViewerScreen', () => {
     expect(client.listSessions).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps a successful force-close terminal when detail refresh is stale', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-09-30T12:10:00.000Z'));
+    const forceClosedAt = '2026-09-30T12:10:00.000Z';
+    const client = {
+      listSessions: vi.fn().mockResolvedValue(data),
+      getSession: vi.fn().mockResolvedValue(data.sessions[0]),
+      forceClose: vi.fn().mockResolvedValue({
+        orchestrationId: data.sessions[0].orchestrationId,
+        forceClosed: { at: forceClosedAt, actor: 'viewer' },
+      }),
+    };
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    render(<WorklogViewerScreen client={client} refreshInterval={60_000} />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByText(/Open · Started/)).toBeInTheDocument();
+
+    await act(async () => {
+      screen.getByRole('button', { name: 'Force close' }).click();
+      await Promise.resolve();
+    });
+
+    expect(screen.getByText(/Force-closed · Started/)).toBeInTheDocument();
+    expect(screen.getByText(/Duration 2h 10m 0s/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Force close' })).toBeDisabled();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(screen.getByText(/Duration 2h 10m 0s/)).toBeInTheDocument();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
   it('matches the open session view snapshot', async () => {
     const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-09-30T17:25:22Z'));
     const view = render(
