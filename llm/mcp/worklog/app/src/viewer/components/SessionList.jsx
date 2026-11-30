@@ -37,7 +37,7 @@ export function SessionList({ sessions, selectedId, onSelect }) {
   const enterAnimationFrame = useRef(null);
   const reorderAnimationFrames = useRef(new Set());
   const hasLiveSession = sessions.some(
-    (session) => !session.complete && hasValidCreatedAt(session.createdAt),
+    (session) => (session.status ?? (session.complete ? 'closed' : 'open')) === 'open' && hasValidCreatedAt(session.createdAt),
   );
 
   useEffect(() => {
@@ -141,17 +141,26 @@ export function SessionList({ sessions, selectedId, onSelect }) {
             <strong className="mt-1 block min-w-0 text-center text-base font-semibold text-slate-800">
               {session.goal}
             </strong>
-            <span className="sr-only">{session.complete ? 'Closed session' : 'Open session'}</span>
+            <span className="sr-only">
+              {(session.status ?? (session.complete ? 'closed' : 'open')) === 'force-closed'
+                ? 'Force-closed session'
+                : (session.status ?? (session.complete ? 'closed' : 'open')) === 'closed'
+                  ? 'Closed session'
+                  : 'Open session'}
+            </span>
             <span className="mt-1 flex items-center justify-center gap-2 text-center text-sm text-slate-600">
               <span
                 aria-hidden="true"
                 className={`h-2 w-2 shrink-0 rounded-full ${
-                  session.complete ? 'bg-slate-400' : 'bg-blue-500 motion-safe:animate-pulse'
+                  (session.status ?? (session.complete ? 'closed' : 'open')) === 'open'
+                    ? 'bg-blue-500 motion-safe:animate-pulse'
+                    : 'bg-slate-400'
                 }`}
               />
               <span>{session.actor}</span> · <span>{session.orchestrationId}</span> ·{' '}
               <span>
-                {!session.complete && hasValidCreatedAt(session.createdAt)
+                {(session.status ?? (session.complete ? 'closed' : 'open')) === 'open' &&
+                hasValidCreatedAt(session.createdAt)
                   ? elapsed(session.createdAt)
                   : session.duration}
               </span>

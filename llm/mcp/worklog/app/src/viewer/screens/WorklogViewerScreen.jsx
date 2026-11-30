@@ -13,6 +13,7 @@ const STATUS_FILTERS = [
   { key: 'all', label: 'All' },
   { key: 'open', label: 'Open' },
   { key: 'closed', label: 'Closed' },
+  { key: 'force-closed', label: 'Force-closed' },
 ];
 const SORT_OPTIONS = [
   { key: 'created', label: 'Creation time' },
@@ -23,8 +24,8 @@ export function filterSessions(sessions, dateFilter, statusFilter, now = Date.no
   const dateOption = DATE_FILTERS.find((filter) => filter.key === dateFilter);
   const cutoff = dateOption?.hours ? now - dateOption.hours * 60 * 60 * 1000 : null;
   return sessions.filter((session) => {
-    const statusMatches =
-      statusFilter === 'all' || (statusFilter === 'closed' ? session.complete : !session.complete);
+    const status = session.status ?? (session.complete ? 'closed' : 'open');
+    const statusMatches = statusFilter === 'all' || status === statusFilter;
     if (!statusMatches) return false;
     if (!cutoff) return true;
     const createdAt = Date.parse(session.createdAt);
@@ -257,7 +258,7 @@ export function WorklogViewerScreen({ client, refreshInterval = 3000 }) {
         <button
           type="button"
           onClick={forceClose}
-          disabled={!selected || selected.forceClosed || forceClosing}
+          disabled={!selected || (selected.status ?? (selected.complete ? 'closed' : 'open')) !== 'open' || forceClosing}
           className="rounded bg-red-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
         >
           {forceClosing ? 'Force-closing…' : 'Force close'}

@@ -24,14 +24,22 @@ function orderedEntries(entries = []) {
     .map(({ entry }) => entry);
 }
 
+function lifecycleStatus(value) {
+  return value.status ?? (value.complete ? 'closed' : 'open');
+}
+
 function peerDuration(peer) {
-  if (peer.complete) return peer.duration ?? 'unavailable';
+  if (lifecycleStatus(peer) !== 'open') return peer.duration ?? 'unavailable';
   if (peer.createdAt) return elapsed(peer.createdAt);
   return peer.duration ?? 'unavailable';
 }
 
 function peerStatus(peer) {
-  return peer.complete ? 'Closed' : 'Open';
+  return lifecycleStatus(peer) === 'force-closed'
+    ? 'Force-closed'
+    : lifecycleStatus(peer) === 'closed'
+      ? 'Closed'
+      : 'Open';
 }
 
 function peerSubtitle(peer) {
@@ -41,7 +49,7 @@ function peerSubtitle(peer) {
 
 function sessionDuration(session) {
   if (session.duration != null) return session.duration;
-  if (session.complete) return 'unavailable';
+  if (lifecycleStatus(session) !== 'open') return 'unavailable';
   return Number.isFinite(Date.parse(session.createdAt))
     ? elapsed(session.createdAt)
     : 'unavailable';
@@ -69,7 +77,7 @@ export function SessionDetail({ session }) {
     setExpandedPeers({});
   }, [session?.orchestrationId]);
   useEffect(() => {
-    if (!session || session.complete || !Number.isFinite(Date.parse(session.createdAt)))
+    if (!session || lifecycleStatus(session) !== 'open' || !Number.isFinite(Date.parse(session.createdAt)))
       return undefined;
     const timer = setInterval(() => tick((value) => value + 1), 1000);
     return () => clearInterval(timer);
@@ -81,7 +89,7 @@ export function SessionDetail({ session }) {
     <article className="rounded-lg bg-white p-6 shadow-sm">
       <h2 className="text-2xl font-semibold">{session.goal}</h2>
       <p className="mt-2 text-sm text-slate-600">
-        {session.complete ? 'Closed' : 'Open'} · Started {formatStarted(session.createdAt)} ·
+        {peerStatus(session)} · Started {formatStarted(session.createdAt)} ·
         Duration {sessionDuration(session)}
       </p>
       <h3 className="mt-6 text-lg font-semibold">Plan</h3>
@@ -117,7 +125,9 @@ export function SessionDetail({ session }) {
                   <span
                     aria-hidden="true"
                     className={`h-2 w-2 shrink-0 rounded-full ${
-                      peer.complete ? 'bg-slate-400' : 'bg-blue-500 motion-safe:animate-pulse'
+                      lifecycleStatus(peer) === 'open'
+                        ? 'bg-blue-500 motion-safe:animate-pulse'
+                        : 'bg-slate-400'
                     }`}
                   />
                   <span>{peer.actor}</span>

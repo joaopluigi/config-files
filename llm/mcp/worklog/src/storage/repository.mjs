@@ -624,6 +624,11 @@ function durationValue(createdAt, entries, completedAt) {
   return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m ${seconds % 60}s`;
 }
 
+function terminalStatus(complete, forceClosed) {
+  if (forceClosed) return 'force-closed';
+  return complete ? 'closed' : 'open';
+}
+
 async function discoverSessionsInternal() {
   let entries = [];
   try {
@@ -671,9 +676,13 @@ async function discoverSessionsInternal() {
               plan: planFromContent(peerContent),
               entries: peerEntries,
               complete: peerComplete,
+              status: terminalStatus(peerComplete, registry.forceClosed),
+              ...(registry.forceClosed ? { closedAt: registry.forceClosed.at } : {}),
               duration: peerComplete
                 ? durationValue(peerCreatedAt, peerEntries, completedAt)
-                : null,
+                : registry.forceClosed
+                  ? durationValue(peerCreatedAt, peerEntries, registry.forceClosed.at)
+                  : null,
               timing: timingMetadata(registry, id),
               ...(predecessorPeerId === undefined ? {} : { predecessorPeerId, continuationReason }),
             };
@@ -691,6 +700,8 @@ async function discoverSessionsInternal() {
         steps: registry.steps,
         plan: registry.steps,
         complete: result.complete,
+        status: terminalStatus(result.complete, registry.forceClosed),
+        closedAt: registry.forceClosed?.at ?? registry.completedAt ?? null,
         createdAt,
         ...(registry.updatedAt
           ? { updatedAt: registry.updatedAt }
@@ -699,7 +710,9 @@ async function discoverSessionsInternal() {
         ...(registry.forceClosed ? { forceClosed: registry.forceClosed } : {}),
         duration: result.complete
           ? durationValue(createdAt, mainEntries, registry.completedAt)
-          : null,
+          : registry.forceClosed
+            ? durationValue(createdAt, mainEntries, registry.forceClosed.at)
+            : null,
         timing: timingMetadata(registry),
         peers,
         entries: mainEntries,
@@ -730,6 +743,9 @@ export async function discoverSessions(actor) {
       plan: session.plan,
       actor: session.actor,
       complete: session.complete,
+      status: session.status,
+      closedAt: session.closedAt,
+      duration: session.duration,
       createdAt: session.createdAt,
       ...(session.timing === undefined ? {} : { timing: session.timing }),
       peers: session.peers.map(
@@ -742,6 +758,9 @@ export async function discoverSessions(actor) {
           birthtimeSource,
           goal,
           complete,
+          status,
+          closedAt,
+          duration,
           predecessorPeerId,
           continuationReason,
           timing,
@@ -754,6 +773,9 @@ export async function discoverSessions(actor) {
           ...(birthtimeSource === undefined ? {} : { birthtimeSource }),
           goal,
           complete,
+          status,
+          closedAt,
+          duration,
           ...(timing === undefined ? {} : { timing }),
           ...(predecessorPeerId === undefined ? {} : { predecessorPeerId, continuationReason }),
         }),
@@ -784,12 +806,17 @@ export async function forceClose(orchestrationId, actor = 'viewer') {
   return withLock(registryPath(orchestrationId), async () => {
     const registry = await readRegistry(orchestrationId);
     if (registry.forceClosed) {
-      return { orchestrationId, forcedClosed: registry.forceClosed, idempotent: true };
+      return {
+        orchestrationId,
+        forceClosed: registry.forceClosed,
+        forcedClosed: registry.forceClosed,
+        idempotent: true,
+      };
     }
-    const forcedClosed = { at: new Date().toISOString(), actor };
-    registry.forceClosed = forcedClosed;
+    const forceClosed = { at: new Date().toISOString(), actor };
+    registry.forceClosed = forceClosed;
     await writeFile(registryPath(orchestrationId), JSON.stringify(registry, null, 2));
-    return { orchestrationId, forcedClosed, idempotent: false };
+    return { orchestrationId, forceClosed, forcedClosed: forceClosed, idempotent: false };
   });
 }
 
