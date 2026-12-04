@@ -23,7 +23,16 @@ async function prepared(steps = ['step']) {
 }
 
 function assertUtcIsoEntry(entry) {
-  assert.match(entry, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z #\d+ \w+ \w+ .+\n?$/);
+  if (typeof entry === 'string') {
+    assert.match(entry, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z #\d+ \w+ \w+ .+/);
+    return;
+  }
+  assert.match(entry.time, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+  assert.equal(typeof entry.item, 'number');
+  assert.equal(typeof entry.actor, 'string');
+  assert.equal(typeof entry.tag, 'string');
+  assert.equal(typeof entry.message, 'string');
+  assert.deepEqual(entry.sources, []);
 }
 
 test('main close waits for registry serialization', async () => {

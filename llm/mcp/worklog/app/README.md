@@ -40,8 +40,8 @@ npm run build
 
 The viewer uses Tailwind CSS v4 through the official Vite integration (`tailwindcss` and `@tailwindcss/vite`). The CSS entrypoint imports Tailwind with `@import "tailwindcss"`; no Tailwind v3 configuration or PostCSS setup is used.
 
-## Source links
+## Structured sources
 
-Log messages keep their raw text and render `src:` values as links. HTTP and HTTPS values remain web links. POSIX, Windows, and UNC paths are normalized to canonical `file:` URLs. Relative paths resolve from the session working directory; `~/...` paths resolve from a macOS, Unix, or Windows user-home prefix derived from that directory. If no home context is available, the source stays visible but is not linked. Values that escape the working directory or use an unsafe scheme are not linked. Source parsing accepts semicolons, em dashes, literal `\\n`, and actual newlines as delimiters.
-
-In a browser, the viewer can display the canonical target, but local-file opening remains subject to browser security settings. HTTP and HTTPS links open in the browser; unsupported schemes and invalid or unavailable local files are denied.
+Entries keep an ordered `sources` field separate from the message prose. The viewer
+reads that field directly, while source values are checked for safe HTTP(S) URLs or
+validated local paths resolved from the recorded working directory.

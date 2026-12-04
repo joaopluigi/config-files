@@ -33,6 +33,46 @@ export function validateId(value, name) {
 export function validateFreeForm(value, name) {
   if (/\r|\n/.test(value)) throw new Error(`${name} must not contain carriage returns or newlines`);
 }
+
+export function validateSources(sources = []) {
+  if (!Array.isArray(sources)) throw new Error('sources must be an array');
+  return sources.map((source) => {
+    if (!source || (source.kind !== 'url' && source.kind !== 'path'))
+      throw new Error('source kind must be url or path');
+    if (typeof source.value !== 'string' || !source.value.trim() || /[\0\r\n]/.test(source.value))
+      throw new Error('source value must be a non-empty safe string');
+    if (
+      source.label !== undefined &&
+      (typeof source.label !== 'string' || /[\r\n]/.test(source.label))
+    )
+      throw new Error('source label must be a safe string');
+    if (source.kind === 'url') {
+      let parsed;
+      try {
+        parsed = new URL(source.value);
+      } catch {
+        throw new Error('invalid source URL');
+      }
+      if (!['http:', 'https:'].includes(parsed.protocol))
+        throw new Error('unsafe source URL scheme');
+    } else {
+      const decodedValue = (() => {
+        try {
+          return decodeURIComponent(source.value);
+        } catch {
+          return source.value;
+        }
+      })();
+      if ([source.value, decodedValue].some((value) => value.split(/[\\/]+/).includes('..')))
+        throw new Error('unsafe source path traversal');
+    }
+    return {
+      kind: source.kind,
+      value: source.value,
+      ...(source.label === undefined ? {} : { label: source.label }),
+    };
+  });
+}
 export function planItems(content) {
   return [...content.matchAll(/^\s+(\d+)\. /gm)].map(([, item]) => Number(item));
 }

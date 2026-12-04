@@ -36,114 +36,114 @@ describe('LogEntry', () => {
     expect(screen.getByText('progress')).toBeInTheDocument();
   });
 
-  it('renders each semicolon-delimited source in first-seen order', () => {
+  it('renders structured URL and path sources with labels in order', () => {
     render(
       <LogEntry
         entry={{
-          time: '12:00:00',
-          actor: 'executor',
-          item: 1,
-          tag: 'find',
-          message: 'found sources src: https://example.com/one;src: https://example.com/two',
+          ...entry,
+          message: 'found sources',
+          sources: [
+            { kind: 'url', value: 'https://example.com/one', label: 'first' },
+            { kind: 'path', value: 'app/package.json' },
+          ],
         }}
+        workingDirectory="/Users/tester/project"
       />,
     );
 
     const links = screen.getAllByRole('link');
     expect(links).toHaveLength(2);
     expect(links[0]).toHaveAttribute('href', 'https://example.com/one');
-    expect(links[1]).toHaveAttribute('href', 'https://example.com/two');
+    expect(links[0]).toHaveTextContent('first');
+    expect(links[1]).toHaveAttribute('href', 'file:///Users/tester/project/app/package.json');
+    expect(links[1]).toHaveTextContent('app/package.json');
     expect(screen.getByText('found sources')).toBeInTheDocument();
-    expect(screen.queryByText(/src:/)).not.toBeInTheDocument();
+    expect(links[0]).toHaveAttribute('target', '_blank');
+    expect(links[0]).toHaveAttribute('rel', 'noreferrer noopener');
   });
 
-  it('uses the next space as the no-semicolon source boundary', () => {
+  it.each([
+    '../secret.txt',
+    'safe/../secret.txt',
+    '..\\\\secret.txt',
+    'safe\\\\..\\\\secret.txt',
+    '/tmp/../secret.txt',
+    'C:\\\\work\\\\..\\\\secret.txt',
+    '\\\\server\\\\share\\\\..\\\\secret.txt',
+    'file:///tmp/../secret.txt',
+    'safe/%2e%2e/secret.txt',
+    '/tmp/%2E%2E/secret.txt',
+    'C:\\work\\%2e%2e\\secret.txt',
+    '\\server\\share\\%2E%2E\\secret.txt',
+    'file:///tmp/%2e%2e/secret.txt',
+  ])('rejects path traversal before link construction: %s', (value) => {
     render(
       <LogEntry
-        entry={{ ...entry, message: 'body src: foo after the source' }}
+        entry={{ ...entry, message: 'prose', sources: [{ kind: 'path', value }] }}
         workingDirectory="/Users/tester/project"
       />,
     );
 
-    expect(screen.getByRole('link', { name: 'foo' })).toHaveAttribute(
-      'href',
-      'file:///Users/tester/project/foo',
-    );
-    expect(screen.getByText('body after the source')).toBeInTheDocument();
+    expect(screen.queryByText('Sources:')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.getByText('prose')).toBeInTheDocument();
   });
 
-  it('parses a descriptive source label and semicolon-delimited relative paths', () => {
+  it('rejects unsafe URL schemes while preserving benign path names', () => {
     render(
       <LogEntry
         entry={{
           ...entry,
-          message:
-            'src: investigator discovery report; app/package.json; app/vite.config.js; app/src/viewer/screens/WorklogViewerScreen.jsx; src/storage/repository.mjs.',
+          message: 'prose',
+          sources: [
+            { kind: 'url', value: 'javascript:alert(1)' },
+            { kind: 'url', value: 'vbscript:msgbox(1)' },
+            { kind: 'url', value: 'data:text/html,unsafe' },
+            { kind: 'path', value: 'foo..bar.txt' },
+          ],
         }}
         workingDirectory="/Users/tester/project"
       />,
     );
 
-    expect(screen.getByText('investigator discovery report').tagName).toBe('SPAN');
-    expect(screen.getByRole('link', { name: 'app/package.json' })).toHaveAttribute(
+    expect(screen.getByRole('link')).toHaveAttribute(
       'href',
-      'file:///Users/tester/project/app/package.json',
-    );
-    expect(screen.getByRole('link', { name: 'app/vite.config.js' })).toHaveAttribute(
-      'href',
-      'file:///Users/tester/project/app/vite.config.js',
-    );
-    expect(
-      screen.getByRole('link', { name: 'app/src/viewer/screens/WorklogViewerScreen.jsx' }),
-    ).toHaveAttribute(
-      'href',
-      'file:///Users/tester/project/app/src/viewer/screens/WorklogViewerScreen.jsx',
-    );
-    expect(screen.getByRole('link', { name: 'src/storage/repository.mjs' })).toHaveAttribute(
-      'href',
-      'file:///Users/tester/project/src/storage/repository.mjs',
+      'file:///Users/tester/project/foo..bar.txt',
     );
   });
 
-  it('splits literal and actual newline source delimiters', () => {
+  it('resolves relative paths against the working directory', () => {
     render(
       <LogEntry
-        entry={{
-          ...entry,
-          message: 'src: ./one.js\\nsrc: ./two.js\nsrc: ./three.js',
-        }}
+        entry={{ ...entry, sources: [{ kind: 'path', value: './src/viewer/LogEntry.jsx' }] }}
         workingDirectory="/Users/tester/project"
       />,
     );
 
-    expect(screen.getByRole('link', { name: './one.js' })).toHaveAttribute(
+    expect(screen.getByRole('link')).toHaveAttribute(
       'href',
-      'file:///Users/tester/project/one.js',
-    );
-    expect(screen.getByRole('link', { name: './two.js' })).toHaveAttribute(
-      'href',
-      'file:///Users/tester/project/two.js',
-    );
-    expect(screen.getByRole('link', { name: './three.js' })).toHaveAttribute(
-      'href',
-      'file:///Users/tester/project/three.js',
+      'file:///Users/tester/project/src/viewer/LogEntry.jsx',
     );
   });
 
-  it('does not show a Sources section for an invalid standalone source candidate', () => {
-    render(<LogEntry entry={{ ...entry, message: 'src: javascript:alert(1)' }} />);
+  it('renders safe encoded path characters without rewriting source labels', () => {
+    render(
+      <LogEntry
+        entry={{ ...entry, sources: [{ kind: 'path', value: 'docs/space%20name.txt' }] }}
+        workingDirectory="/Users/tester/project"
+      />,
+    );
 
-    expect(screen.queryByText('Sources:')).not.toBeInTheDocument();
-    expect(screen.queryByRole('link')).not.toBeInTheDocument();
-    expect(screen.getByText('src: javascript:alert(1)')).toBeInTheDocument();
+    const link = screen.getByRole('link', { name: 'docs/space%20name.txt' });
+    expect(link).toHaveAttribute('href', 'file:///Users/tester/project/docs/space%2520name.txt');
   });
 
-  it('preserves an invalid-only semicolon source list as raw message text', () => {
-    const message = 'src: javascript:alert(1); src: vbscript:msgbox(1)';
-    render(<LogEntry entry={{ ...entry, message }} />);
+  it('keeps literal src: in the message as plain prose', () => {
+    const message = 'the message contains literal src: https://example.com/not-a-source';
+    render(<LogEntry entry={{ ...entry, message, sources: [] }} />);
 
-    expect(screen.queryByText('Sources:')).not.toBeInTheDocument();
-    expect(screen.queryByRole('link')).not.toBeInTheDocument();
     expect(screen.getByText(message)).toBeInTheDocument();
+    expect(screen.queryByText('Sources:')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 });

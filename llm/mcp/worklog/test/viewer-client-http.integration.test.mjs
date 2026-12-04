@@ -27,7 +27,7 @@ async function installFixture(fixtureRoot) {
   );
   await writeFile(
     join(fixtureDir, `${orchestrationId}-main.txt`),
-    '# worklog — browser integration fixture\n\nworking directory: /tmp\n\ngoal: browser integration fixture\ndone: the viewer can inspect it\n\norchestration id: a1b2c3d4\n\nplan items\n  1. list it\n  2. read it\n\n── log ──\n\n2026-11-09T00:00:01.000Z #1 orchestrator progress fixture entry\n',
+    '# worklog — browser integration fixture\n\nworking directory: /tmp\n\ngoal: browser integration fixture\ndone: the viewer can inspect it\n\norchestration id: a1b2c3d4\n\nplan items\n  1. list it\n  2. read it\n\n── log ──\n\n2026-11-09T00:00:01.000Z #1 orchestrator progress fixture entry\tSOURCES_JSON=2:[]\n',
   );
 }
 
@@ -49,6 +49,7 @@ test('real viewer client performs MCP initialize/list/detail with required Accep
     const detail = await client.getSession(orchestrationId, capabilityToken);
     assert.equal(detail.orchestrationId, orchestrationId);
     assert.ok(detail.entries.some((entry) => entry.message === 'fixture entry'));
+    assert.deepEqual(detail.entries[0].sources, []);
     assert.doesNotMatch(JSON.stringify(detail), /capabilityToken|token|secret/i);
   } finally {
     await started.close();

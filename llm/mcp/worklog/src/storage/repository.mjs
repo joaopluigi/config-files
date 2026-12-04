@@ -18,6 +18,7 @@ import {
   validatePeerActor,
   availableActors,
   validateFreeForm,
+  validateSources,
   validateId,
   validateTag,
   validateAppend,
@@ -72,7 +73,12 @@ export function timingMetadata(registry, peerId) {
   const target = peerId === undefined ? registry : peerFor(registry, peerId);
   return target?.timing ? timingFor(target) : undefined;
 }
-export async function recordActivity(orchestrationId, peerId, closed = false, registryAlreadyLocked = false) {
+export async function recordActivity(
+  orchestrationId,
+  peerId,
+  closed = false,
+  registryAlreadyLocked = false,
+) {
   const mutate = async () => {
     const registry = await readRegistry(orchestrationId);
     assertNotForceClosed(registry);
@@ -178,28 +184,60 @@ export async function authorizedPeerMutation(orchestrationId, capabilityToken, p
     registry,
   );
 }
-function validateEntryInput(item, actor, tag, message) {
+function validateEntryInput(item, actor, tag, message, sources = []) {
   validateActor(actor);
   validateTag(tag);
   validateFreeForm(message, 'message');
   if (!Number.isInteger(item) || item < 1) throw new Error('item must be a positive integer');
   if (!message.trim()) throw new Error('message must not be empty');
-  if (tag === 'find' && !message.includes('src:')) throw new Error('find entries require src:');
+  return validateSources(sources);
 }
 
-function renderEntry(item, actor, tag, message) {
-  return `${new Date().toISOString()} #${item} ${actor} ${tag} ${message.trim()}\n`;
+function validateFindSources(tag, sources) {
+  if (tag === 'find' && sources.length === 0)
+    throw new Error('find entries require at least one source');
 }
 
-export async function appendEntry(path, item, actor, tag, message, context) {
-  validateEntryInput(item, actor, tag, message);
+function renderEntry(item, actor, tag, message, sources = []) {
+  const json = JSON.stringify(sources);
+  return `${new Date().toISOString()} #${item} ${actor} ${tag} ${message.trim()}\tSOURCES_JSON=${Buffer.byteLength(json)}:${json}\n`;
+}
+
+function parseEntryLine(line) {
+  const match = line.match(/^(\S+) #(\d+) (\S+) (\S+) (.*)$/);
+  if (!match) return null;
+  const [, time, item, actor, tag, rest] = match;
+  const marker = '\tSOURCES_JSON=';
+  const index = rest.lastIndexOf(marker);
+  if (index < 0) throw new Error('unsupported old flat log entry: missing structured sources');
+  const message = rest.slice(0, index);
+  const trailer = rest.slice(index + marker.length);
+  const split = trailer.indexOf(':');
+  if (split < 1) throw new Error('invalid structured sources trailer');
+  const length = Number(trailer.slice(0, split));
+  const json = trailer.slice(split + 1);
+  if (!Number.isInteger(length) || Buffer.byteLength(json) !== length)
+    throw new Error('invalid structured sources length');
+  return {
+    time,
+    item: Number(item),
+    actor,
+    tag,
+    message,
+    sources: validateSources(JSON.parse(json)),
+  };
+}
+
+export async function appendEntry(path, item, actor, tag, message, context, sources = []) {
+  const normalizedSources = validateEntryInput(item, actor, tag, message, sources);
   if (context?.registry) assertNotForceClosed(context.registry);
-  const line = renderEntry(item, actor, tag, message);
+  const line = renderEntry(item, actor, tag, message, normalizedSources);
   return withLock(path, async () => {
     const content = await readFile(path, 'utf8');
     validateAppend(content, item, tag, allowsUnreasonedDone(path, actor, context));
+    validateFindSources(tag, normalizedSources);
     await appendFile(path, line);
-    return line.trim();
+    return parseEntryLine(line.trim());
   });
 }
 
@@ -207,15 +245,21 @@ export async function appendEntries(path, actor, entries, context) {
   validateActor(actor);
   if (context?.registry) assertNotForceClosed(context.registry);
   if (!Array.isArray(entries) || entries.length === 0) throw new Error('entries must not be empty');
-  entries.forEach(({ item, tag, message }) => validateEntryInput(item, actor, tag, message));
+  const normalized = entries.map(({ item, tag, message, sources = [] }) => ({
+    item,
+    tag,
+    message,
+    sources: validateEntryInput(item, actor, tag, message, sources),
+  }));
   return withLock(path, async () => {
     const before = await readFile(path, 'utf8');
     let content = before;
     const lines = [];
-    for (const { item, tag, message } of entries) {
+    for (const { item, tag, message, sources } of normalized) {
       validateAppend(content, item, tag, allowsUnreasonedDone(path, actor, context));
-      const line = renderEntry(item, actor, tag, message);
-      lines.push(line.trim());
+      validateFindSources(tag, sources);
+      const line = renderEntry(item, actor, tag, message, sources);
+      lines.push(parseEntryLine(line.trim()));
       content += line;
     }
     await appendFile(path, content.slice(before.length));
@@ -379,18 +423,18 @@ export async function createSession(
     return await withClaim(join(sessionDir(predecessorOrchestrationId), 'continuation'), async () =>
       withLock(registryPath(predecessorOrchestrationId), async () =>
         withLock(mainPath(predecessorOrchestrationId), async () => {
-        let predecessor;
-        try {
-          predecessor = await readRegistry(predecessorOrchestrationId);
-        } catch {
-          throw new Error('unknown predecessor orchestration id');
-        }
-        assertNotForceClosed(predecessor);
-        const predecessorContent = await readFile(mainPath(predecessorOrchestrationId), 'utf8');
-        const predecessorCompletion = completion(predecessorContent, predecessor.questions);
-        if (predecessorCompletion.openQuestions.length > 0)
-          throw new Error('predecessor has unresolved linked questions');
-        return publish(predecessor, predecessorCompletion);
+          let predecessor;
+          try {
+            predecessor = await readRegistry(predecessorOrchestrationId);
+          } catch {
+            throw new Error('unknown predecessor orchestration id');
+          }
+          assertNotForceClosed(predecessor);
+          const predecessorContent = await readFile(mainPath(predecessorOrchestrationId), 'utf8');
+          const predecessorCompletion = completion(predecessorContent, predecessor.questions);
+          if (predecessorCompletion.openQuestions.length > 0)
+            throw new Error('predecessor has unresolved linked questions');
+          return publish(predecessor, predecessorCompletion);
         }),
       ),
     );
@@ -569,14 +613,11 @@ function workingDirectoryFromContent(content) {
   return content.match(/^working directory: (.+)$/m)?.[1]?.trim();
 }
 
-function entriesFromContent(content) {
+export function entriesFromContent(content) {
   return content
     .split('\n')
     .filter((line) => /^\S+ #\d+ \S+ \S+ /.test(line))
-    .map((line) => {
-      const [, time, item, actor, tag, message] = line.match(/^(\S+) #(\d+) (\S+) (\S+) (.*)$/);
-      return { time, item: Number(item), actor, tag, message };
-    });
+    .map(parseEntryLine);
 }
 
 function planFromContent(content) {
@@ -847,7 +888,7 @@ export async function closeWorklog(
         };
       }
       validateAppend(before, item, 'done', allowsUnreasonedDone(path, actor, context));
-      const after = `${before}${new Date().toISOString()} #${item} ${actor} done ${message.trim()}\n`;
+      const after = `${before}${renderEntry(item, actor, 'done', message, [])}`;
       const result = await sessionCompletion(orchestrationId, peerId, after);
       if (!result.complete) return { closed: false, completion: result };
       await appendFile(path, after.slice(before.length));

@@ -2,6 +2,18 @@ function normalizePath(path) {
   return path.replaceAll('\\', '/');
 }
 
+function hasTraversalSegment(path) {
+  if (typeof path !== 'string') return false;
+  const decodedPath = (() => {
+    try {
+      return decodeURIComponent(path);
+    } catch {
+      return path;
+    }
+  })();
+  return [path, decodedPath].some((value) => value.split(/[\\/]+/).includes('..'));
+}
+
 function deriveHome(workingDirectory) {
   const normalized = normalizePath(workingDirectory ?? '');
   const match = normalized.match(/^(?:\/Users|\/home)\/([^/]+)(?:\/|$)/i);
@@ -12,6 +24,7 @@ function deriveHome(workingDirectory) {
 }
 
 function fileUrl(value, workingDirectory) {
+  if (hasTraversalSegment(value)) return null;
   const normalized = normalizePath(value);
   if (
     /^[a-z][a-z\d+.-]*:/i.test(normalized) &&
@@ -69,61 +82,27 @@ function fileUrl(value, workingDirectory) {
   return `file://${path}`;
 }
 
-function sourceUrls(message, workingDirectory) {
-  const sources = [];
-  const removals = [];
-  const pattern = /(?:^|[\s—]|\\n)src:\s*/g;
-  for (const match of message.matchAll(pattern)) {
-    if (message.slice(0, match.index).match(/;\s*$/)) continue;
-    const declarationStart = match.index + match[0].indexOf('src:');
-    const remainder = message.slice(declarationStart + 4);
-    const boundaries = ['\n', '\\n', '—']
-      .map((delimiter) => remainder.indexOf(delimiter))
-      .filter((index) => index !== -1);
-    const boundary = boundaries.length > 0 ? Math.min(...boundaries) : -1;
-    const declaration = boundary === -1 ? remainder : remainder.slice(0, boundary);
-    const hasList = declaration.includes(';');
-    const candidates = hasList ? declaration.split(';') : [declaration.trim().split(/\s+/, 1)[0]];
-    const parsed = [];
-    for (const candidate of candidates) {
-      const raw = candidate
-        .trim()
-        .replace(/^src:\s*/i, '')
-        .replace(/[.,!?;:]+$/, '');
-      if (!raw) continue;
-      let href = null;
-      if (!/\s/.test(raw)) {
-        try {
-          const url = new URL(raw);
-          if ((url.protocol === 'http:' || url.protocol === 'https:') && url.hostname)
-            href = url.href;
-        } catch {
-          href = fileUrl(raw, workingDirectory);
-        }
-        if (!href) href = fileUrl(raw, workingDirectory);
-      }
-      if (href || (hasList && /\s/.test(raw))) parsed.push({ label: raw, href });
-    }
-    if (parsed.length > 0) {
-      sources.push(...parsed);
-      const token = declaration.trim().split(/\s+/, 1)[0];
-      let removalEnd = hasList
-        ? declarationStart + 4 + declaration.length
-        : declarationStart + 4 + declaration.indexOf(token) + token.length;
-      removals.push([match.index, removalEnd]);
-    }
+function sourceHref(source, workingDirectory) {
+  if (!source || typeof source.value !== 'string') return null;
+  if (source.kind === 'path') return fileUrl(source.value, workingDirectory);
+  if (source.kind !== 'url') return null;
+  try {
+    const url = new URL(source.value);
+    return (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname
+      ? url.href
+      : null;
+  } catch {
+    return null;
   }
-  return { sources, removals };
 }
 
 export function LogEntry({ entry, color, workingDirectory }) {
-  const { sources, removals } = sourceUrls(entry.message, workingDirectory);
-  let displayMessage = entry.message;
-  if (sources.length > 0) {
-    for (const [start, end] of removals.toReversed()) {
-      displayMessage = `${displayMessage.slice(0, start)}${displayMessage.slice(end)}`.trim();
-    }
-  }
+  const sources = (Array.isArray(entry.sources) ? entry.sources : [])
+    .map((source) => {
+      const href = sourceHref(source, workingDirectory);
+      return href ? { label: source.label ?? source.value, href } : null;
+    })
+    .filter(Boolean);
   return (
     <li className="rounded-md border border-slate-200 bg-slate-50 p-4">
       <div className="metadata-grid grid grid-cols-1 gap-2 sm:grid-cols-[auto_minmax(0,auto)_auto_minmax(0,1fr)] sm:items-center">
@@ -143,29 +122,23 @@ export function LogEntry({ entry, color, workingDirectory }) {
         </span>
       </div>
       <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-6 text-slate-800">
-        {displayMessage}
+        {entry.message}
       </p>
       {sources.length > 0 && (
         <div className="mt-3 border-t border-slate-200 pt-3 text-sm">
           <span className="font-medium text-slate-700">Sources:</span>{' '}
           <span className="flex flex-wrap gap-x-3 gap-y-1">
-            {sources.map(({ label, href }) =>
-              href ? (
-                <a
-                  className="break-all text-blue-700 underline"
-                  href={href}
-                  key={`${label}-${href}`}
-                  rel="noreferrer noopener"
-                  target="_blank"
-                >
-                  {label}
-                </a>
-              ) : (
-                <span className="break-all" key={label}>
-                  {label}
-                </span>
-              ),
-            )}
+            {sources.map(({ label, href }) => (
+              <a
+                className="break-all text-blue-700 underline"
+                href={href}
+                key={`${label}-${href}`}
+                rel="noreferrer noopener"
+                target="_blank"
+              >
+                {label}
+              </a>
+            ))}
           </span>
         </div>
       )}

@@ -19,6 +19,7 @@ import {
   recordActivity,
   timingMetadata,
   readRegistry,
+  entriesFromContent,
 } from '../storage/repository.mjs';
 
 const worklogService = new WorklogService();
@@ -168,6 +169,15 @@ export function createServer() {
               item: z.number().int().positive(),
               tag: z.string(),
               message: z.string(),
+              sources: z
+                .array(
+                  z.object({
+                    kind: z.enum(['url', 'path']),
+                    value: z.string(),
+                    label: z.string().optional(),
+                  }),
+                )
+                .optional(),
             }),
           )
           .min(1),
@@ -226,10 +236,12 @@ export function createServer() {
           peerId,
           peerId === undefined ? 'session' : 'peer-or-session',
         );
-        const bytes = Buffer.from(await readFile(pathFor(orchestrationId, peerId), 'utf8'));
+        const raw = await readFile(pathFor(orchestrationId, peerId), 'utf8');
+        const bytes = Buffer.from(raw);
         const registry = await readRegistry(orchestrationId);
         return text({
           content: bytes.subarray(since).toString('utf8'),
+          entries: entriesFromContent(raw),
           next: bytes.length,
           timing: timingMetadata(registry, peerId),
         });

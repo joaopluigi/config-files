@@ -191,49 +191,42 @@ describe('SessionDetail', () => {
     );
   });
 
-  it('renders valid explicit http and https sources as safe links', () => {
+  it('renders structured URL sources as safe links in order', () => {
     const entry = {
       item: 8,
       time: '14:26:32',
       actor: 'orchestrator',
       tag: 'progress',
-      message: 'See src: https://example.com/a; src:http://example.test/b',
+      message: 'Sources are attached to this entry.',
+      sources: [
+        { kind: 'url', value: 'https://example.com/a' },
+        { kind: 'url', value: 'http://example.test/b', label: 'second source' },
+      ],
     };
     render(<SessionDetail session={{ ...session, entries: [entry] }} />);
 
-    expect(screen.getByText('Sources:')).toBeInTheDocument();
-    for (const source of ['https://example.com/a', 'http://example.test/b']) {
-      expect(screen.getByRole('link', { name: source })).toHaveAttribute('href', source);
-      expect(screen.getByRole('link', { name: source })).toHaveAttribute(
-        'rel',
-        'noreferrer noopener',
-      );
-      expect(screen.getByRole('link', { name: source })).toHaveAttribute('target', '_blank');
+    const links = screen.getAllByRole('link');
+    expect(links).toHaveLength(2);
+    expect(links[0]).toHaveAttribute('href', 'https://example.com/a');
+    expect(links[0]).toHaveTextContent('https://example.com/a');
+    expect(links[1]).toHaveAttribute('href', 'http://example.test/b');
+    expect(links[1]).toHaveTextContent('second source');
+    for (const link of links) {
+      expect(link).toHaveAttribute('rel', 'noreferrer noopener');
+      expect(link).toHaveAttribute('target', '_blank');
     }
   });
 
-  it('removes trailing punctuation from valid source links', () => {
+  it('keeps unsupported structured sources as message text without source links', () => {
     const entry = {
       time: '14:26:32',
       actor: 'orchestrator',
       tag: 'progress',
-      message: 'See src: https://example.com/a.',
-    };
-    render(<SessionDetail session={{ ...session, entries: [entry] }} />);
-
-    expect(screen.getByRole('link', { name: 'https://example.com/a' })).toHaveAttribute(
-      'href',
-      'https://example.com/a',
-    );
-  });
-
-  it('keeps unsupported and malformed src values as escaped message text without source links', () => {
-    const entry = {
-      time: '14:26:32',
-      actor: 'orchestrator',
-      tag: 'progress',
-      message:
-        'src: https:// src: http:// src: javascript:alert(1) src: //example.com src: not-a-url <script>alert(1)</script>',
+      message: 'The entry contains no linkable sources.',
+      sources: [
+        { kind: 'url', value: 'javascript:alert(1)' },
+        { kind: 'url', value: 'not-a-url' },
+      ],
     };
     render(<SessionDetail session={{ ...session, entries: [entry] }} />);
 
@@ -415,7 +408,7 @@ describe('SessionDetail', () => {
     );
     expect(screen.getByRole('button')).toHaveAttribute('aria-expanded', 'false');
   });
-  it('parses raw sources with delimiters and resolves local paths from the session directory', () => {
+  it('renders structured relative and absolute path sources', () => {
     render(
       <SessionDetail
         session={{
@@ -427,7 +420,11 @@ describe('SessionDetail', () => {
               actor: 'a',
               tag: 'find',
               item: 1,
-              message: 'src: ./README.md; src: /tmp/a—src: ../escape',
+              message: 'Structured sources are rendered separately from the message.',
+              sources: [
+                { kind: 'path', value: './README.md' },
+                { kind: 'path', value: '/tmp/a', label: 'absolute file' },
+              ],
             },
           ],
         }}
@@ -437,59 +434,59 @@ describe('SessionDetail', () => {
       'href',
       'file:///Users/me/project/README.md',
     );
-    expect(screen.getByRole('link', { name: '/tmp/a' })).toHaveAttribute('href', 'file:///tmp/a');
-    expect(screen.queryByRole('link', { name: '../escape' })).not.toBeInTheDocument();
-  });
-
-  it('parses literal and actual newline delimiters without consuming source markers', () => {
-    render(
-      <SessionDetail
-        session={{
-          ...session,
-          workingDirectory: '/Users/me/project',
-          entries: [
-            {
-              time: 'now',
-              actor: 'a',
-              tag: 'find',
-              item: 1,
-              message: 'src: ./one.js\\nsrc: ./two.js\nsrc: ./three.js',
-            },
-          ],
-        }}
-      />,
+    expect(screen.getByRole('link', { name: 'absolute file' })).toHaveAttribute(
+      'href',
+      'file:///tmp/a',
     );
-
-    expect(screen.getByRole('link', { name: './one.js' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: './two.js' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: './three.js' })).toBeInTheDocument();
+    expect(
+      screen.getByText('Structured sources are rendered separately from the message.'),
+    ).toBeInTheDocument();
   });
 
   it.each([
     ['/Users/tester/project', 'file:///Users/tester/notes.md'],
     ['/home/tester/project', 'file:///home/tester/notes.md'],
     ['C:/Users/tester/project', 'file:///C:/Users/tester/notes.md'],
-  ])('resolves home-relative paths from workingDirectory %s', (workingDirectory, href) => {
-    render(
-      <SessionDetail
-        session={{
-          ...session,
-          workingDirectory,
-          entries: [{ time: 'now', actor: 'a', tag: 'find', item: 1, message: 'src: ~/notes.md' }],
-        }}
-      />,
-    );
-    expect(screen.getByRole('link', { name: '~/notes.md' })).toHaveAttribute('href', href);
-  });
+  ])(
+    'resolves structured home-relative paths from workingDirectory %s',
+    (workingDirectory, href) => {
+      render(
+        <SessionDetail
+          session={{
+            ...session,
+            workingDirectory,
+            entries: [
+              {
+                time: 'now',
+                actor: 'a',
+                tag: 'find',
+                item: 1,
+                message: 'Home-relative source',
+                sources: [{ kind: 'path', value: '~/notes.md' }],
+              },
+            ],
+          }}
+        />,
+      );
+      expect(screen.getByRole('link', { name: '~/notes.md' })).toHaveAttribute('href', href);
+    },
+  );
 
-  it('keeps home-relative paths visible but non-linkable without derivable context', () => {
-    const entry = { time: 'now', actor: 'a', tag: 'find', item: 1, message: 'src: ~/notes.md' };
+  it('keeps structured home-relative paths non-linkable without derivable context', () => {
+    const entry = {
+      time: 'now',
+      actor: 'a',
+      tag: 'find',
+      item: 1,
+      message: 'Home-relative source',
+      sources: [{ kind: 'path', value: '~/notes.md' }],
+    };
     render(<SessionDetail session={{ ...session, entries: [entry] }} />);
     expect(screen.queryByRole('link', { name: '~/notes.md' })).not.toBeInTheDocument();
     expect(screen.getByText(entry.message)).toBeInTheDocument();
   });
 
-  it('rejects explicit file URLs with encoded traversal segments', () => {
+  it('rejects structured file URLs with encoded traversal segments', () => {
     render(
       <SessionDetail
         session={{
@@ -500,7 +497,8 @@ describe('SessionDetail', () => {
               actor: 'a',
               tag: 'find',
               item: 1,
-              message: 'src: file:///tmp/%2e%2e/etc/passwd',
+              message: 'Unsafe structured source',
+              sources: [{ kind: 'path', value: 'file:///tmp/%2e%2e/etc/passwd' }],
             },
           ],
         }}
@@ -509,19 +507,31 @@ describe('SessionDetail', () => {
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 
-  it('preserves raw messages and rejects unsafe schemes while resolving windows and unc paths', () => {
-    const message =
-      'src: C:\\\\work\\file.txt\nsrc: \\\\server\\share\\file.txt\nsrc: javascript:alert(1)';
+  it('renders structured Windows and UNC path sources without parsing message text', () => {
+    const message = 'The message remains plain text.';
     render(
       <SessionDetail
         session={{
           ...session,
           workingDirectory: 'C:/project',
-          entries: [{ time: 'now', actor: 'a', tag: 'find', item: 1, message }],
+          entries: [
+            {
+              time: 'now',
+              actor: 'a',
+              tag: 'find',
+              item: 1,
+              message,
+              sources: [
+                { kind: 'path', value: 'C:\\\\work\\file.txt' },
+                { kind: 'path', value: '\\\\server\\share\\file.txt' },
+                { kind: 'url', value: 'javascript:alert(1)' },
+              ],
+            },
+          ],
         }}
       />,
     );
-    expect(screen.getByRole('listitem').querySelector('p')).not.toHaveTextContent(/src: C:/);
+    expect(screen.getByText(message)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /C:\\\\work/ })).toHaveAttribute(
       'href',
       'file:///C:/work/file.txt',

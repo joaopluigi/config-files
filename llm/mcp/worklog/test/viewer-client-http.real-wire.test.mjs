@@ -95,17 +95,17 @@ test('real viewer wire exposes safe metadata for list and detail models', async 
   await installFixture(worklogRoot, completedSession, {
     workingDirectory: '/tmp/completed-project',
     entries: [
-      '2026-11-09T00:00:30.000Z #1 orchestrator think prepared evidence',
-      '2026-11-09T00:00:40.000Z #1 orchestrator done collected evidence',
-      '2026-11-09T00:01:50.000Z #2 orchestrator think ready to close',
-      '2026-11-09T00:02:00.000Z #2 orchestrator done closed session',
+      '2026-11-09T00:00:30.000Z #1 orchestrator think prepared evidence\tSOURCES_JSON=2:[]',
+      '2026-11-09T00:00:40.000Z #1 orchestrator done collected evidence\tSOURCES_JSON=2:[]',
+      '2026-11-09T00:01:50.000Z #2 orchestrator think ready to close\tSOURCES_JSON=2:[]',
+      '2026-11-09T00:02:00.000Z #2 orchestrator done closed session\tSOURCES_JSON=2:[]',
     ],
     peerContent:
-      '# peer fixture\n\nworking directory: /tmp/completed-project\n\nplan items\n  1. peer task\n\n── log ──\n\n2026-11-09T00:00:20.000Z #1 tester think started\n2026-11-09T00:01:00.000Z #1 tester done finished\n',
+      '# peer fixture\n\nworking directory: /tmp/completed-project\n\nplan items\n  1. peer task\n\n── log ──\n\n2026-11-09T00:00:20.000Z #1 tester think started\tSOURCES_JSON=2:[]\n2026-11-09T00:01:00.000Z #1 tester done finished\tSOURCES_JSON=2:[]\n',
   });
   await installFixture(worklogRoot, incompleteSession, {
     workingDirectory: '/tmp/incomplete-project',
-    entries: ['2026-11-09T00:03:30.000Z #1 orchestrator progress still working'],
+    entries: ['2026-11-09T00:03:30.000Z #1 orchestrator progress still working\tSOURCES_JSON=2:[]'],
   });
 
   const [{ createViewerClient }, { startHttp }] = await Promise.all([
@@ -165,6 +165,7 @@ test('real viewer wire exposes safe metadata for list and detail models', async 
                   actor: 'tester',
                   tag: 'think',
                   message: 'started',
+                  sources: [],
                 },
                 {
                   time: '2026-11-09T00:01:00.000Z',
@@ -172,6 +173,7 @@ test('real viewer wire exposes safe metadata for list and detail models', async 
                   actor: 'tester',
                   tag: 'done',
                   message: 'finished',
+                  sources: [],
                 },
               ],
               complete: true,
@@ -207,6 +209,7 @@ test('real viewer wire exposes safe metadata for list and detail models', async 
                 actor: 'tester',
                 tag: 'think',
                 message: 'started',
+                sources: [],
               },
               {
                 time: '2026-11-09T00:01:00.000Z',
@@ -214,6 +217,7 @@ test('real viewer wire exposes safe metadata for list and detail models', async 
                 actor: 'tester',
                 tag: 'done',
                 message: 'finished',
+                sources: [],
               },
             ],
             complete: true,
@@ -228,6 +232,7 @@ test('real viewer wire exposes safe metadata for list and detail models', async 
             actor: 'orchestrator',
             tag: 'think',
             message: 'prepared evidence',
+            sources: [],
           },
           {
             time: '2026-11-09T00:00:40.000Z',
@@ -235,6 +240,7 @@ test('real viewer wire exposes safe metadata for list and detail models', async 
             actor: 'orchestrator',
             tag: 'done',
             message: 'collected evidence',
+            sources: [],
           },
           {
             time: '2026-11-09T00:01:50.000Z',
@@ -242,6 +248,7 @@ test('real viewer wire exposes safe metadata for list and detail models', async 
             actor: 'orchestrator',
             tag: 'think',
             message: 'ready to close',
+            sources: [],
           },
           {
             time: '2026-11-09T00:02:00.000Z',
@@ -249,6 +256,7 @@ test('real viewer wire exposes safe metadata for list and detail models', async 
             actor: 'orchestrator',
             tag: 'done',
             message: 'closed session',
+            sources: [],
           },
         ]);
         assertNoSecretsOrPaths(detail);

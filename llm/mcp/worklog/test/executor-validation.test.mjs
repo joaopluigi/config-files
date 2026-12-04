@@ -202,6 +202,92 @@ test('MCP peer creation reports invalid actors and available actors', async () =
   }
 });
 
+test('MCP tools/list exposes the structured sources entry schema', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'worklog-mcp-'));
+  const client = await startClient(dir);
+  try {
+    const listed = await client.request('tools/list', {});
+    assert.equal(listed.error, undefined, JSON.stringify(listed));
+    const append = listed.result.tools.find(({ name }) => name === 'worklog_append');
+    assert.ok(append, 'worklog_append must be listed');
+    const entry = append.inputSchema.properties.entries.items;
+    const sources = entry.properties.sources;
+    assert.equal(sources.type, 'array');
+    assert.deepEqual(sources.items.properties.kind.enum, ['url', 'path']);
+    assert.equal(sources.items.properties.value.type, 'string');
+    assert.equal(sources.items.properties.label.type, 'string');
+    assert.ok(!sources.items.required.includes('label'));
+  } finally {
+    client.child.kill('SIGTERM');
+  }
+});
+
+test('MCP append and read preserve structured source objects and order', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'worklog-mcp-'));
+  const client = await startClient(dir);
+  try {
+    const session = resultText(
+      await call(client, 'worklog_session_create', {
+        actor: 'orchestrator',
+        goal: 'structured sources',
+        done: 'done',
+        steps: ['append', 'read'],
+      }),
+    );
+    const sources = [
+      { kind: 'url', value: 'https://example.com/spec', label: 'spec' },
+      { kind: 'path', value: '/tmp/worklog-spec.md' },
+    ];
+    const response = await client.request('tools/call', {
+      name: 'worklog_append',
+      arguments: {
+        orchestrationId: session.orchestrationId,
+        capabilityToken: session.capabilityToken,
+        actor: 'orchestrator',
+        entries: [
+          { item: 1, tag: 'find', message: 'located source', sources },
+          { item: 2, tag: 'progress', message: 'source-backed progress', sources },
+        ],
+      },
+    });
+    assert.equal(response.result.isError, undefined, JSON.stringify(response));
+    const appended = JSON.parse(response.result.content[0].text);
+    assert.deepEqual(
+      appended.map(({ sources: actual }) => actual),
+      [sources, sources],
+    );
+    assert.deepEqual(
+      appended.map(({ message }) => message),
+      ['located source', 'source-backed progress'],
+    );
+    assert.equal(
+      appended.some(({ message }) => message.includes('src:')),
+      false,
+    );
+
+    const read = resultText(
+      await call(client, 'worklog_read', {
+        orchestrationId: session.orchestrationId,
+        capabilityToken: session.capabilityToken,
+      }),
+    );
+    assert.deepEqual(
+      read.entries.map(({ sources: actual }) => actual),
+      [sources, sources],
+    );
+    assert.deepEqual(
+      read.entries.map(({ message }) => message),
+      ['located source', 'source-backed progress'],
+    );
+    assert.equal(
+      read.entries.some(({ message }) => message.includes('src:')),
+      false,
+    );
+  } finally {
+    client.child.kill('SIGTERM');
+  }
+});
+
 test('MCP append preserves the legacy array payload and exposes timing metadata', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'worklog-mcp-'));
   const client = await startClient(dir);
@@ -225,7 +311,15 @@ test('MCP append preserves the legacy array payload and exposes timing metadata'
     assert.equal(response.result.isError, undefined, JSON.stringify(response));
     const entries = JSON.parse(response.result.content[0].text);
     assert.ok(Array.isArray(entries));
-    assert.match(entries[0], /#1 orchestrator progress legacy shape$/);
+    assert.deepEqual(entries[0], {
+      time: entries[0].time,
+      item: 1,
+      actor: 'orchestrator',
+      tag: 'progress',
+      message: 'legacy shape',
+      sources: [],
+    });
+    assert.match(entries[0].time, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
     assert.ok(response.result._meta.timing.last_activity_at);
   } finally {
     client.child.kill('SIGTERM');
@@ -1235,16 +1329,18 @@ test('peer tokens are bound and read cursors use UTF-8 byte offsets', async () =
         peerId: one.peerId,
       }),
     );
+    const messageOffset = first.content.indexOf('héllo 🌍');
+    assert.notEqual(messageOffset, -1);
     const second = resultText(
       await call(client, 'worklog_read', {
         orchestrationId: session.orchestrationId,
         capabilityToken: one.capabilityToken,
         peerId: one.peerId,
-        since: Buffer.byteLength(first.content) - Buffer.byteLength('héllo 🌍\n'),
+        since: Buffer.byteLength(first.content.slice(0, messageOffset)),
       }),
     );
     assert.equal(Buffer.byteLength(first.content), first.next);
-    assert.match(second.content, /héllo 🌍/);
+    assert.match(second.content, /^héllo 🌍\tSOURCES_JSON=2:\[\]\n$/);
   } finally {
     client.child.kill('SIGTERM');
   }
