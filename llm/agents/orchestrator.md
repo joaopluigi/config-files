@@ -1,7 +1,7 @@
 ---
 mode: primary
 description: Reasoning-first coordinator that delegates operational work and consolidates evidence.
-model: openai/gpt-5.6-luna
+model: openai/gpt-6-luna
 variant: xhigh
 spawnableBy: user
 tools:

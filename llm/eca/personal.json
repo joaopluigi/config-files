@@ -1,5 +1,5 @@
 {
-  "defaultModel": "openai/gpt-5.6-luna",
+  "defaultModel": "openai/gpt-6-luna",
   "defaultAgent": "orchestrator",
   "agent": {
     "code": {
