@@ -267,7 +267,7 @@ test('rejects every non-plan entry for an orphan item', async () => {
           2,
           'orchestrator',
           tag,
-          tag === 'find' ? 'orphan src: test' : 'orphan',
+          tag === 'find' ? 'ordinary fixture prose' : 'orphan',
         ),
       /unknown plan item: 2/,
     );

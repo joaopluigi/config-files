@@ -36,14 +36,14 @@ describe('LogEntry', () => {
     expect(screen.getByText('progress')).toBeInTheDocument();
   });
 
-  it('renders structured URL and path sources with labels in order', () => {
+  it('renders unlabeled structured sources with values in order', () => {
     render(
       <LogEntry
         entry={{
           ...entry,
           message: 'found sources',
           sources: [
-            { kind: 'url', value: 'https://example.com/one', label: 'first' },
+            { kind: 'url', value: 'https://example.com/one' },
             { kind: 'path', value: 'app/package.json' },
           ],
         }}
@@ -54,7 +54,7 @@ describe('LogEntry', () => {
     const links = screen.getAllByRole('link');
     expect(links).toHaveLength(2);
     expect(links[0]).toHaveAttribute('href', 'https://example.com/one');
-    expect(links[0]).toHaveTextContent('first');
+    expect(links[0]).toHaveTextContent('https://example.com/one');
     expect(links[1]).toHaveAttribute('href', 'file:///Users/tester/project/app/package.json');
     expect(links[1]).toHaveTextContent('app/package.json');
     expect(screen.getByText('found sources')).toBeInTheDocument();
@@ -126,7 +126,7 @@ describe('LogEntry', () => {
     );
   });
 
-  it('renders safe encoded path characters without rewriting source labels', () => {
+  it('renders safe encoded path characters without rewriting source values', () => {
     render(
       <LogEntry
         entry={{ ...entry, sources: [{ kind: 'path', value: 'docs/space%20name.txt' }] }}
@@ -138,8 +138,8 @@ describe('LogEntry', () => {
     expect(link).toHaveAttribute('href', 'file:///Users/tester/project/docs/space%2520name.txt');
   });
 
-  it('keeps literal src: in the message as plain prose', () => {
-    const message = 'the message contains literal src: https://example.com/not-a-source';
+  it('keeps ordinary message prose separate from sources', () => {
+    const message = 'the message contains an unlinked reference to example.com';
     render(<LogEntry entry={{ ...entry, message, sources: [] }} />);
 
     expect(screen.getByText(message)).toBeInTheDocument();

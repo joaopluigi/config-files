@@ -50,9 +50,9 @@ test('safe URLs and local relative or absolute paths preserve their values', () 
   const relativePath = 'evidence/notes.md';
   const absolutePath = join(process.cwd(), 'evidence', 'notes.md');
   const sources = [
-    { kind: 'url', value: 'https://example.com/evidence', label: 'web evidence' },
+    { kind: 'url', value: 'https://example.com/evidence' },
     { kind: 'url', value: 'http://localhost:8080/health' },
-    { kind: 'path', value: relativePath, label: 'relative evidence' },
+    { kind: 'path', value: relativePath },
     { kind: 'path', value: absolutePath },
     { kind: 'path', value: 'file:///tmp/space%20name/report.md' },
   ];
@@ -60,11 +60,11 @@ test('safe URLs and local relative or absolute paths preserve their values', () 
   assert.deepEqual(validateSources(sources), sources);
 });
 
-test('structured source trailer round-trips source order, values, and labels without changing prose', async () => {
+test('structured source trailer round-trips source order and values without changing prose', async () => {
   const path = await preparedLog();
   const sources = [
-    { kind: 'url', value: 'https://example.com/rfc', label: 'RFC' },
-    { kind: 'path', value: 'docs/decision.md', label: 'decision record' },
+    { kind: 'url', value: 'https://example.com/rfc' },
+    { kind: 'path', value: 'docs/decision.md' },
     { kind: 'url', value: 'http://localhost:8080/trace' },
   ];
   const message = 'evidence gathered from the review';
@@ -93,7 +93,7 @@ test('old flat entries without a structured source trailer are explicitly unsupp
   assert.throws(
     () =>
       entriesFromContent(
-        'plan\n  1. first\n\n2026-12-03T00:00:00.000Z #1 executor find source src: https://example.com\n',
+        'plan\n  1. first\n\n2026-12-03T00:00:00.000Z #1 executor find ordinary prose\n',
       ),
     /unsupported old flat log entry: missing structured sources/,
   );

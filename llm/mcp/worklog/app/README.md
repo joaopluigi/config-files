@@ -42,6 +42,7 @@ The viewer uses Tailwind CSS v4 through the official Vite integration (`tailwind
 
 ## Structured sources
 
-Entries keep an ordered `sources` field separate from the message prose. The viewer
-reads that field directly, while source values are checked for safe HTTP(S) URLs or
-validated local paths resolved from the recorded working directory.
+Entries keep an ordered, value-only `sources` field separate from the message prose.
+The viewer reads that field directly and displays each source's `value`, while source
+values are checked for safe HTTP(S) URLs or validated local paths resolved from the
+recorded working directory.

@@ -24,6 +24,7 @@ The session token is for the main log and authorized session-owner inspection. P
 ### 2. Record
 
 Append short entries with a positive plan item, valid actor, and valid tag:
+
 - Entries must be logged in real time rather than batched.
 - Tasks must be handled strictly in sequential order (e.g., complete all entries for #1 before proceeding to #2).
 - Always start recording a `progress` entry for definition of done, such as "Started work to reach: <done criteria>".
@@ -38,7 +39,7 @@ Every entry must be associated with a tag that describes its purpose:
 
 - `progress`: Records a simple progress update, such as “I’ll start by looking at the component files.”
 - `think`: Records reasoning or a hypothesis, such as “I need to understand the current state of the repository and the latest commit.”
-- `find`: Records an observed finding and must include a source, such as “React lets you build user interfaces out of individual pieces called components. src: https://react.dev/”.
+- `find`: Records an observed finding and must include evidence in the structured `sources` field, such as message `React lets you build user interfaces out of individual pieces called components.` with source `{kind: "url", value: "https://react.dev/"}`.
 - `decision`: Records a decision between alternatives, such as “I will style the date red because it aligns with the provided example.”
 - `question`: Records a blocking question that must be answered before work can continue, such as “Should I apply the changes while preserving the other changes that are already in place?”
 - `done`: Completes a plan item. Every worklog must contain a `done` entry for each plan item.

@@ -215,8 +215,7 @@ test('MCP tools/list exposes the structured sources entry schema', async () => {
     assert.equal(sources.type, 'array');
     assert.deepEqual(sources.items.properties.kind.enum, ['url', 'path']);
     assert.equal(sources.items.properties.value.type, 'string');
-    assert.equal(sources.items.properties.label.type, 'string');
-    assert.ok(!sources.items.required.includes('label'));
+    assert.deepEqual(Object.keys(sources.items.properties).sort(), ['kind', 'value']);
   } finally {
     client.child.kill('SIGTERM');
   }
@@ -235,7 +234,7 @@ test('MCP append and read preserve structured source objects and order', async (
       }),
     );
     const sources = [
-      { kind: 'url', value: 'https://example.com/spec', label: 'spec' },
+      { kind: 'url', value: 'https://example.com/spec' },
       { kind: 'path', value: '/tmp/worklog-spec.md' },
     ];
     const response = await client.request('tools/call', {

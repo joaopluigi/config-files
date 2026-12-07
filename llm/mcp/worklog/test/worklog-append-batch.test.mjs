@@ -4,7 +4,6 @@ import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { appendEntries } from '../src/storage/repository.mjs';
-import { validateSources } from '../src/domain/worklog.mjs';
 
 test('appendEntries preserves input order and validates against progressive content', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'worklog-batch-'));
@@ -58,21 +57,6 @@ test('appendEntries requires one shared actor and a non-empty batch', async () =
   await assert.rejects(
     appendEntries(path, 'not-an-actor', [{ item: 1, tag: 'progress', message: 'x' }]),
     /invalid actor/,
-  );
-});
-
-test('source labels reject actual carriage returns and newlines', () => {
-  assert.deepEqual(
-    validateSources([{ kind: 'url', value: 'https://example.com', label: 'literal r and n' }]),
-    [{ kind: 'url', value: 'https://example.com', label: 'literal r and n' }],
-  );
-  assert.throws(
-    () => validateSources([{ kind: 'url', value: 'https://example.com', label: 'bad\rlabel' }]),
-    /source label must be a safe string/,
-  );
-  assert.throws(
-    () => validateSources([{ kind: 'url', value: 'https://example.com', label: 'bad\nlabel' }]),
-    /source label must be a safe string/,
   );
 });
 

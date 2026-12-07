@@ -81,7 +81,7 @@ describe('SessionDetail', () => {
     vi.useRealTimers();
   });
 
-  it('formats Started in the browser timezone without the source label', () => {
+  it('formats Started in the browser timezone without source metadata', () => {
     const started = new Date(session.createdAt);
     const pad = (value) => String(value).padStart(2, '0');
     const expected = `${started.getFullYear()}-${pad(started.getMonth() + 1)}-${pad(
@@ -200,7 +200,7 @@ describe('SessionDetail', () => {
       message: 'Sources are attached to this entry.',
       sources: [
         { kind: 'url', value: 'https://example.com/a' },
-        { kind: 'url', value: 'http://example.test/b', label: 'second source' },
+        { kind: 'url', value: 'http://example.test/b' },
       ],
     };
     render(<SessionDetail session={{ ...session, entries: [entry] }} />);
@@ -210,7 +210,7 @@ describe('SessionDetail', () => {
     expect(links[0]).toHaveAttribute('href', 'https://example.com/a');
     expect(links[0]).toHaveTextContent('https://example.com/a');
     expect(links[1]).toHaveAttribute('href', 'http://example.test/b');
-    expect(links[1]).toHaveTextContent('second source');
+    expect(links[1]).toHaveTextContent('http://example.test/b');
     for (const link of links) {
       expect(link).toHaveAttribute('rel', 'noreferrer noopener');
       expect(link).toHaveAttribute('target', '_blank');
@@ -423,7 +423,7 @@ describe('SessionDetail', () => {
               message: 'Structured sources are rendered separately from the message.',
               sources: [
                 { kind: 'path', value: './README.md' },
-                { kind: 'path', value: '/tmp/a', label: 'absolute file' },
+                { kind: 'path', value: '/tmp/a' },
               ],
             },
           ],
@@ -434,10 +434,7 @@ describe('SessionDetail', () => {
       'href',
       'file:///Users/me/project/README.md',
     );
-    expect(screen.getByRole('link', { name: 'absolute file' })).toHaveAttribute(
-      'href',
-      'file:///tmp/a',
-    );
+    expect(screen.getByRole('link', { name: '/tmp/a' })).toHaveAttribute('href', 'file:///tmp/a');
     expect(
       screen.getByText('Structured sources are rendered separately from the message.'),
     ).toBeInTheDocument();

@@ -41,11 +41,6 @@ export function validateSources(sources = []) {
       throw new Error('source kind must be url or path');
     if (typeof source.value !== 'string' || !source.value.trim() || /[\0\r\n]/.test(source.value))
       throw new Error('source value must be a non-empty safe string');
-    if (
-      source.label !== undefined &&
-      (typeof source.label !== 'string' || /[\r\n]/.test(source.label))
-    )
-      throw new Error('source label must be a safe string');
     if (source.kind === 'url') {
       let parsed;
       try {
@@ -69,7 +64,6 @@ export function validateSources(sources = []) {
     return {
       kind: source.kind,
       value: source.value,
-      ...(source.label === undefined ? {} : { label: source.label }),
     };
   });
 }

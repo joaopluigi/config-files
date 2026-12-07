@@ -71,12 +71,14 @@ Do not restore Electron or REST/SSE transports.
 
 ## Structured sources
 
-Each entry may include an ordered `sources` array. The minimal source item is
-`{"kind":"url"|"path","value":string,"label"?:string}`. Messages remain prose
-only: source declarations do not belong in message text. The viewer reads
+Each entry may include an ordered `sources` array. Each source is a value-only
+object such as `{"kind":"url","value":"https://example.com"}` or
+`{"kind":"path","value":"docs/decision.md"}`. Messages remain prose only:
+source declarations do not belong in message text. The viewer reads
 `entry.sources` directly rather than extracting or rewriting links from prose.
 
 URL sources must use HTTP(S). Local path sources are validated before use: both
 literal traversal and percent-encoded traversal are rejected, and relative paths
 are resolved against the entry's recorded working directory. The reader does not
-interpret, migrate, or rewrite earlier flat records that lack this structured field.
+interpret, migrate, or rewrite earlier flat records that lack this structured
+field; prior flat-format records remain unsupported.

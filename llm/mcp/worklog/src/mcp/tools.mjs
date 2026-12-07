@@ -174,7 +174,6 @@ export function createServer() {
                   z.object({
                     kind: z.enum(['url', 'path']),
                     value: z.string(),
-                    label: z.string().optional(),
                   }),
                 )
                 .optional(),
