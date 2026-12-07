@@ -1,11 +1,5 @@
-import { readFile } from 'node:fs/promises';
 import { WorklogStore } from '../storage/store.mjs';
-import { mainPath, readRegistry, entriesFromContent } from '../storage/repository.mjs';
 import { validateId } from '../domain/worklog.mjs';
-
-function parseWorkingDirectory(content) {
-  return content.match(/^working directory: (.+)$/m)?.[1]?.trim();
-}
 
 export class WorklogService {
   constructor(options) {
@@ -26,18 +20,9 @@ export class WorklogService {
 
   async readWorklog(orchestrationId) {
     validateId(orchestrationId, 'orchestration id');
-    if (this.storage.readWorklog) return this.storage.readWorklog(orchestrationId);
-    const registry = await readRegistry(orchestrationId);
-    const content = await readFile(mainPath(orchestrationId), 'utf8');
-    return {
-      orchestrationId,
-      workingDirectory: parseWorkingDirectory(content),
-      actor: registry.actor,
-      goal: registry.goal,
-      done: registry.done,
-      steps: registry.steps,
-      entries: entriesFromContent(content),
-    };
+    if (typeof this.storage.readWorklog !== 'function')
+      throw new TypeError('worklog storage must provide readWorklog');
+    return this.storage.readWorklog(orchestrationId);
   }
 
   async forceClose(orchestrationId) {
