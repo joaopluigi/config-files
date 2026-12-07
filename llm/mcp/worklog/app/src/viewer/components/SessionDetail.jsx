@@ -77,7 +77,11 @@ export function SessionDetail({ session }) {
     setExpandedPeers({});
   }, [session?.orchestrationId]);
   useEffect(() => {
-    if (!session || lifecycleStatus(session) !== 'open' || !Number.isFinite(Date.parse(session.createdAt)))
+    if (
+      !session ||
+      lifecycleStatus(session) !== 'open' ||
+      !Number.isFinite(Date.parse(session.createdAt))
+    )
       return undefined;
     const timer = setInterval(() => tick((value) => value + 1), 1000);
     return () => clearInterval(timer);
@@ -91,8 +95,8 @@ export function SessionDetail({ session }) {
     <article className="rounded-lg bg-white p-6 shadow-sm">
       <h2 className="text-2xl font-semibold">{session.goal}</h2>
       <p className="mt-2 text-sm text-slate-600">
-        {peerStatus(session)} · Started {formatStarted(session.createdAt)} ·
-        Duration {sessionDuration(session)}
+        {peerStatus(session)} · Started {formatStarted(session.createdAt)} · Duration{' '}
+        {sessionDuration(session)}
       </p>
       <h3 className="mt-6 text-lg font-semibold">Plan</h3>
       <ol className="mt-2 list-decimal space-y-1 pl-5">

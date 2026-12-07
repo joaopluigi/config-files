@@ -4,7 +4,11 @@ export default [
   { ignores: ['dist/**', 'node_modules/**'] },
   js.configs.recommended,
   {
-    languageOptions: { ecmaVersion: 2022, sourceType: 'module' },
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'module',
+      globals: { URL: 'readonly' },
+    },
     rules: { 'no-undef': 'error' },
   },
 ];

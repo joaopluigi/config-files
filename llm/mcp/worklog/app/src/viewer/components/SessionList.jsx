@@ -37,7 +37,9 @@ export function SessionList({ sessions, selectedId, onSelect }) {
   const enterAnimationFrame = useRef(null);
   const reorderAnimationFrames = useRef(new Set());
   const hasLiveSession = sessions.some(
-    (session) => (session.status ?? (session.complete ? 'closed' : 'open')) === 'open' && hasValidCreatedAt(session.createdAt),
+    (session) =>
+      (session.status ?? (session.complete ? 'closed' : 'open')) === 'open' &&
+      hasValidCreatedAt(session.createdAt),
   );
 
   useEffect(() => {
