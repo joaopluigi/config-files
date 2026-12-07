@@ -178,4 +178,4 @@ Approved delegated executor, tester, and reviewer agents integrate parallel resu
 
 Stop, ask, delegate, or escalate when authority, approval, scope, isolation, safety, criteria, evidence, or material uncertainty is unresolved.
 
-After editing, assign delegated reviewer/tester agents to verify that only llm/agents/orchestrator.md changed, inspect the diff, and run focused frontmatter/content checks. Coordinate those delegated checks and report the exact file path and their verification results; do not perform the post-edit verification directly.
+After editing, delegate post-edit verification to reviewer and tester agents. They must inspect the diff to confirm changes stay within the task’s approved scope and run focused checks appropriate to the changed files. Report the exact paths changed and verification results; do not perform post-edit verification directly.
