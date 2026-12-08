@@ -469,4 +469,35 @@ describe('WorklogViewerScreen', () => {
     expect(screen.queryByRole('button', { name: /Inspect/ })).not.toBeInTheDocument();
     vi.useRealTimers();
   });
+
+  it('switches to a dashboard using the same filtered scope and renders safe metrics', async () => {
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-09-30T12:00:00Z'));
+    const sessions = {
+      sessions: [
+        {
+          ...data.sessions[0],
+          status: 'closed',
+          complete: true,
+          createdAt: '2026-09-30T10:00:00Z',
+          completedAt: '2026-09-30T10:01:00Z',
+          entries: [
+            {
+              tag: 'progress',
+              sources: [{ type: 'url', value: 'https://example.com/private?q=secret' }],
+            },
+          ],
+        },
+      ],
+    };
+    render(<WorklogViewerScreen client={{ listSessions: vi.fn().mockResolvedValue(sessions) }} />);
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Inspect' })).toBeInTheDocument(),
+    );
+    await act(async () => screen.getByRole('button', { name: 'Dashboard' }).click());
+    expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument();
+    expect(screen.getByText('closed sessions', { exact: true })).toBeInTheDocument();
+    expect(screen.getByText('example.com/private: 1', { exact: true })).toBeInTheDocument();
+    expect(screen.queryByText(/secret/)).not.toBeInTheDocument();
+    nowSpy.mockRestore();
+  });
 });

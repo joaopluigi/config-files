@@ -15,8 +15,28 @@ exports[`WorklogViewerScreen > matches the open session view snapshot 1`] = `
           Worklogs
         </h1>
         <div
-          aria-label="Worklog controls"
+          aria-label="View switcher"
           class="mt-3 mb-4 flex flex-wrap gap-2"
+          role="group"
+        >
+          <button
+            aria-pressed="true"
+            class="rounded border border-slate-300 px-3 py-1 text-sm"
+            type="button"
+          >
+            Viewer
+          </button>
+          <button
+            aria-pressed="false"
+            class="rounded border border-slate-300 px-3 py-1 text-sm"
+            type="button"
+          >
+            Dashboard
+          </button>
+        </div>
+        <div
+          aria-label="Worklog controls"
+          class="mb-4 flex flex-wrap gap-2"
           role="group"
         >
           <div

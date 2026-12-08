@@ -1,0 +1,185 @@
+const TERMINAL_STATUSES = new Set(['closed', 'force-closed']);
+const EMPTY_DURATION = () => ({ count: 0, totalMs: 0, meanMs: null, minMs: null, maxMs: null });
+
+function asArray(value) {
+  return Array.isArray(value) ? value : [];
+}
+
+function parseTime(value) {
+  const time = typeof value === 'number' ? value : Date.parse(value ?? '');
+  return Number.isFinite(time) ? time : null;
+}
+
+/** Canonical status wins; legacy records use the UI's complete ? closed : open rule. */
+export function sessionStatus(session) {
+  if (
+    session?.status === 'open' ||
+    session?.status === 'closed' ||
+    session?.status === 'force-closed'
+  ) {
+    return session.status;
+  }
+  return session?.complete === true ? 'closed' : 'open';
+}
+
+function completion(session, status) {
+  if (typeof session?.complete === 'boolean') return session.complete;
+  return status === 'closed';
+}
+
+function addDuration(bucket, startValue, endValue) {
+  const start = parseTime(startValue);
+  const end = parseTime(endValue);
+  if (start === null || end === null || end < start) return;
+  bucket.push(end - start);
+}
+
+function durationSummary(values) {
+  if (!values.length) return { ...EMPTY_DURATION(), medianMs: null };
+  const totalMs = values.reduce((sum, value) => sum + value, 0);
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  const medianMs = sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+  return {
+    count: values.length,
+    totalMs,
+    meanMs: totalMs / values.length,
+    medianMs,
+    minMs: Math.min(...values),
+    maxMs: Math.max(...values),
+  };
+}
+
+function terminalTime(session, forceClosed) {
+  if (forceClosed) return session?.forceClosed?.at;
+  return session?.completedAt ?? session?.closedAt;
+}
+
+function entriesOf(record) {
+  return asArray(record?.entries ?? record?.log?.entries);
+}
+
+function allEntries(session) {
+  return [...entriesOf(session), ...asArray(session?.peers).flatMap((peer) => entriesOf(peer))];
+}
+
+/** Normalize URLs to origin+path and paths to their final two segments for safe labels. */
+export function normalizeSource(source) {
+  if (!source || typeof source.value !== 'string') return null;
+  const value = source.value.trim();
+  if (!value || (source.type !== 'url' && source.type !== 'path')) return null;
+  if (source.type === 'url') {
+    try {
+      const url = new URL(value);
+      if (!['http:', 'https:'].includes(url.protocol)) return null;
+      return {
+        key: `url:${url.origin}${url.pathname}`,
+        label: `${url.host}${url.pathname || '/'}`,
+        type: 'url',
+      };
+    } catch {
+      return null;
+    }
+  }
+  const segments = value.split(/[\\/]+/).filter(Boolean);
+  if (!segments.length) return null;
+  const label = segments.slice(-2).join('/');
+  return { key: `path:${value}`, label, type: 'path' };
+}
+
+export function deriveDashboardMetrics(input) {
+  const sessions = asArray(input).filter(
+    (session) => session !== null && typeof session === 'object' && !Array.isArray(session),
+  );
+  const statusCounts = { open: 0, closed: 0, 'force-closed': 0 };
+  const completionCounts = { complete: 0, incomplete: 0 };
+  const normalDurations = [];
+  const forceClosedDurations = [];
+  const peerLogCounts = [];
+  const tagFrequencies = {};
+  const sources = new Map();
+  const dailyVolume = {};
+
+  for (const session of sessions) {
+    if (session === null || typeof session !== 'object' || Array.isArray(session)) continue;
+    const created = parseTime(session.createdAt);
+    if (created !== null) {
+      const day = new Date(created).toISOString().slice(0, 10);
+      dailyVolume[day] = (dailyVolume[day] ?? 0) + 1;
+    }
+    const status = sessionStatus(session);
+    if (status in statusCounts) statusCounts[status] += 1;
+    if (completion(session, status)) completionCounts.complete += 1;
+    else completionCounts.incomplete += 1;
+
+    if (TERMINAL_STATUSES.has(status)) {
+      const end = terminalTime(session, status === 'force-closed');
+      const target = status === 'force-closed' ? forceClosedDurations : normalDurations;
+      addDuration(target, session?.createdAt, end);
+    }
+
+    if (Array.isArray(session?.peers)) {
+      peerLogCounts.push(session.peers.length);
+    }
+
+    for (const entry of allEntries(session)) {
+      if (typeof entry?.tag === 'string' && entry.tag) {
+        tagFrequencies[entry.tag] = (tagFrequencies[entry.tag] ?? 0) + 1;
+      }
+      for (const source of asArray(entry?.sources)) {
+        const normalized = normalizeSource(source);
+        if (!normalized) continue;
+        const key = normalized.key;
+        const existing = sources.get(key) ?? { ...normalized, count: 0 };
+        existing.count += 1;
+        sources.set(key, existing);
+      }
+    }
+  }
+
+  const peerLogs = peerLogCounts.length
+    ? {
+        sessionCount: peerLogCounts.length,
+        total: peerLogCounts.reduce((sum, count) => sum + count, 0),
+        mean: peerLogCounts.reduce((sum, count) => sum + count, 0) / peerLogCounts.length,
+      }
+    : { sessionCount: 0, total: 0, mean: null };
+
+  const topSources = [...sources.values()]
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+    .map(({ key, type, label, count }) => ({ key, type, label, count }));
+  const sourceTypes = ['url', 'path'];
+  const byType = Object.fromEntries(
+    sourceTypes.map((type) => {
+      const typed = topSources.filter((source) => source.type === type);
+      return [
+        type,
+        {
+          referenceCount: typed.reduce((sum, source) => sum + source.count, 0),
+          uniqueCount: typed.length,
+        },
+      ];
+    }),
+  );
+
+  return {
+    sessionCount: sessions.length,
+    statusCounts,
+    completionCounts,
+    durations: {
+      normal: durationSummary(normalDurations),
+      forceClosed: durationSummary(forceClosedDurations),
+    },
+    peerLogs,
+    tagFrequencies,
+    sources: {
+      referenceCount: topSources.reduce((sum, source) => sum + source.count, 0),
+      uniqueCount: topSources.length,
+      byType,
+      top: topSources,
+    },
+    dailyVolume: Object.fromEntries(
+      Object.entries(dailyVolume).sort(([a], [b]) => a.localeCompare(b)),
+    ),
+  };
+}

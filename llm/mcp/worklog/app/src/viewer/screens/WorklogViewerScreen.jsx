@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SessionList } from '../components/SessionList.jsx';
 import { SessionDetail } from '../components/SessionDetail.jsx';
+import { Dashboard } from '../components/Dashboard.jsx';
 
 const DATE_FILTERS = [
   { key: '24h', label: 'Last 24 hours', hours: 24 },
@@ -144,6 +145,7 @@ export function WorklogViewerScreen({ client, refreshInterval = 3000 }) {
   const [dateFilter, setDateFilter] = useState('24h');
   const [statusFilter, setStatusFilter] = useState('all');
   const [sortFilter, setSortFilter] = useState('created');
+  const [view, setView] = useState('viewer');
   const [details, setDetails] = useState({});
   const [forceClosedSessions, setForceClosedSessions] = useState({});
   const [forceClosing, setForceClosing] = useState(false);
@@ -215,13 +217,13 @@ export function WorklogViewerScreen({ client, refreshInterval = 3000 }) {
     };
   }, []);
 
+  const filteredSessions = useMemo(
+    () => filterSessions(state.data.sessions, dateFilter, statusFilter, now, forceClosedSessions),
+    [state.data.sessions, dateFilter, statusFilter, now, forceClosedSessions],
+  );
   const visibleSessions = useMemo(
-    () =>
-      sortSessions(
-        filterSessions(state.data.sessions, dateFilter, statusFilter, now, forceClosedSessions),
-        sortFilter,
-      ),
-    [state.data.sessions, dateFilter, statusFilter, sortFilter, now, forceClosedSessions],
+    () => sortSessions(filteredSessions, sortFilter),
+    [filteredSessions, sortFilter],
   );
   const selectedVisible = visibleSessions.some(
     (session) => session.orchestrationId === state.selectedId,
@@ -279,11 +281,25 @@ export function WorklogViewerScreen({ client, refreshInterval = 3000 }) {
       <header className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Worklogs</h1>
-          <div
-            className="mt-3 mb-4 flex flex-wrap gap-2"
-            role="group"
-            aria-label="Worklog controls"
-          >
+          <div className="mt-3 mb-4 flex flex-wrap gap-2" role="group" aria-label="View switcher">
+            <button
+              type="button"
+              aria-pressed={view === 'viewer'}
+              onClick={() => setView('viewer')}
+              className="rounded border border-slate-300 px-3 py-1 text-sm"
+            >
+              Viewer
+            </button>
+            <button
+              type="button"
+              aria-pressed={view === 'dashboard'}
+              onClick={() => setView('dashboard')}
+              className="rounded border border-slate-300 px-3 py-1 text-sm"
+            >
+              Dashboard
+            </button>
+          </div>
+          <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Worklog controls">
             <DisclosureSelector
               id="date-selector"
               label="Date"
@@ -322,7 +338,14 @@ export function WorklogViewerScreen({ client, refreshInterval = 3000 }) {
       </header>
       {state.loading && <p role="status">Loading…</p>}
       {state.error && <p role="alert">{state.error}</p>}
-      {!state.loading && !state.error && (
+      {!state.loading && !state.error && view === 'dashboard' && (
+        <Dashboard
+          sessions={filteredSessions}
+          dateLabel={DATE_FILTERS.find((filter) => filter.key === dateFilter).label}
+          statusLabel={STATUS_FILTERS.find((filter) => filter.key === statusFilter).label}
+        />
+      )}
+      {!state.loading && !state.error && view === 'viewer' && (
         <div className="grid gap-8 md:grid-cols-[20rem_1fr]">
           <nav>
             <SessionList
