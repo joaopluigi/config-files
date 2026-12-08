@@ -6,8 +6,8 @@ const entry = (tag, sources = []) => ({ tag, sources });
 const base = {
   createdAt: '2026-12-08T10:00:00Z',
   entries: [
-    entry('progress', [{ type: 'url', value: 'https://example.com/docs?a=1#top' }]),
-    entry('find', [{ type: 'path', value: '/one/two/report.md' }]),
+    entry('progress', [{ kind: 'url', value: 'https://example.com/docs?a=1#top' }]),
+    entry('find', [{ kind: 'path', value: '/one/two/report.md' }]),
   ],
 };
 
@@ -66,36 +66,42 @@ describe('dashboard metric derivation', () => {
     expect(metrics.peerLogs).toEqual({ sessionCount: 2, total: 2, mean: 1 });
   });
 
-  it('aggregates parent and peer tags and structured sources only', () => {
+  it('aggregates parent and peer tags and canonical structured sources by kind', () => {
     const metrics = deriveDashboardMetrics([
       {
-        entries: [entry('progress', [{ type: 'url', value: 'https://example.com/a?q=1' }])],
+        entries: [
+          entry('progress', [{ kind: 'url', value: 'https://example.com/a?q=1' }]),
+          entry('find', [{ kind: 'path', value: '/one/two/report.md' }]),
+        ],
         peers: [
-          { entries: [entry('progress', [{ type: 'url', value: 'https://example.com/a#x' }])] },
+          { entries: [entry('progress', [{ kind: 'url', value: 'https://example.com/a#x' }])] },
         ],
       },
     ]);
-    expect(metrics.tagFrequencies).toEqual({ progress: 2 });
-    expect(metrics.sources.referenceCount).toBe(2);
-    expect(metrics.sources.uniqueCount).toBe(1);
+    expect(metrics.tagFrequencies).toEqual({ progress: 2, find: 1 });
+    expect(metrics.sources.referenceCount).toBe(3);
+    expect(metrics.sources.uniqueCount).toBe(2);
     expect(metrics.sources.byType).toEqual({
       url: { referenceCount: 2, uniqueCount: 1 },
-      path: { referenceCount: 0, uniqueCount: 0 },
+      path: { referenceCount: 1, uniqueCount: 1 },
     });
-    expect(metrics.sources.top[0]).toMatchObject({ label: 'example.com/a', count: 2 });
+    expect(metrics.sources.top).toEqual([
+      { key: 'url:https://example.com/a', kind: 'url', label: 'example.com/a', count: 2 },
+      { key: 'path:/one/two/report.md', kind: 'path', label: 'two/report.md', count: 1 },
+    ]);
   });
 
   it('normalizes URL query and fragments and safely labels paths', () => {
     expect(
-      normalizeSource({ type: 'url', value: 'https://example.com/a/b?q=1#frag' }),
+      normalizeSource({ kind: 'url', value: 'https://example.com/a/b?q=1#frag' }),
     ).toMatchObject({
       label: 'example.com/a/b',
     });
-    expect(normalizeSource({ type: 'path', value: '/a/b/c.txt?not-a-query' })).toMatchObject({
+    expect(normalizeSource({ kind: 'path', value: '/a/b/c.txt?not-a-query' })).toMatchObject({
       label: 'b/c.txt?not-a-query',
     });
-    expect(normalizeSource({ type: 'url', value: 'javascript:alert(1)' })).toBeNull();
-    expect(normalizeSource({ type: 'path', value: '/' })).toBeNull();
+    expect(normalizeSource({ kind: 'url', value: 'javascript:alert(1)' })).toBeNull();
+    expect(normalizeSource({ kind: 'path', value: '/' })).toBeNull();
   });
 
   it('ignores null and scalar session records while preserving valid object metrics', () => {

@@ -67,15 +67,15 @@ function allEntries(session) {
 export function normalizeSource(source) {
   if (!source || typeof source.value !== 'string') return null;
   const value = source.value.trim();
-  if (!value || (source.type !== 'url' && source.type !== 'path')) return null;
-  if (source.type === 'url') {
+  if (!value || (source.kind !== 'url' && source.kind !== 'path')) return null;
+  if (source.kind === 'url') {
     try {
       const url = new URL(value);
       if (!['http:', 'https:'].includes(url.protocol)) return null;
       return {
         key: `url:${url.origin}${url.pathname}`,
         label: `${url.host}${url.pathname || '/'}`,
-        type: 'url',
+        kind: 'url',
       };
     } catch {
       return null;
@@ -84,7 +84,7 @@ export function normalizeSource(source) {
   const segments = value.split(/[\\/]+/).filter(Boolean);
   if (!segments.length) return null;
   const label = segments.slice(-2).join('/');
-  return { key: `path:${value}`, label, type: 'path' };
+  return { key: `path:${value}`, label, kind: 'path' };
 }
 
 export function deriveDashboardMetrics(input) {
@@ -147,13 +147,13 @@ export function deriveDashboardMetrics(input) {
 
   const topSources = [...sources.values()]
     .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
-    .map(({ key, type, label, count }) => ({ key, type, label, count }));
-  const sourceTypes = ['url', 'path'];
+    .map(({ key, kind, label, count }) => ({ key, kind, label, count }));
+  const sourceKinds = ['url', 'path'];
   const byType = Object.fromEntries(
-    sourceTypes.map((type) => {
-      const typed = topSources.filter((source) => source.type === type);
+    sourceKinds.map((kind) => {
+      const typed = topSources.filter((source) => source.kind === kind);
       return [
-        type,
+        kind,
         {
           referenceCount: typed.reduce((sum, source) => sum + source.count, 0),
           uniqueCount: typed.length,

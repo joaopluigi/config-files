@@ -483,7 +483,7 @@ describe('WorklogViewerScreen', () => {
           entries: [
             {
               tag: 'progress',
-              sources: [{ type: 'url', value: 'https://example.com/private?q=secret' }],
+              sources: [{ kind: 'url', value: 'https://example.com/private?q=secret' }],
             },
           ],
         },
