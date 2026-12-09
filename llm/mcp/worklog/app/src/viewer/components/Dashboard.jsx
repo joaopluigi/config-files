@@ -3,6 +3,7 @@ import { deriveDashboardMetrics } from '../metrics.js';
 const duration = (ms) => (ms == null ? '—' : `${(ms / 60000).toFixed(1)} min`);
 const entries = (object) =>
   Object.entries(object).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+const barWidth = (value, maximum) => `${Math.max(0, (value / Math.max(maximum, 1)) * 100)}%`;
 
 export function Dashboard({ sessions, dateLabel, statusLabel }) {
   const metrics = deriveDashboardMetrics(sessions);
@@ -64,15 +65,12 @@ export function Dashboard({ sessions, dateLabel, statusLabel }) {
       <div className="grid gap-4 md:grid-cols-2">
         <MetricPanel title="Top entry tags">
           {entries(metrics.tagFrequencies).length ? (
-            <ul className="list-disc pl-5">
-              {entries(metrics.tagFrequencies)
+            <RankedBars
+              ariaLabel="Top entry tags"
+              items={entries(metrics.tagFrequencies)
                 .slice(0, 8)
-                .map(([tag, count]) => (
-                  <li key={tag}>
-                    {tag}: {count}
-                  </li>
-                ))}
-            </ul>
+                .map(([label, count]) => ({ label, count }))}
+            />
           ) : (
             <p>No tags in visible sessions.</p>
           )}
@@ -88,13 +86,14 @@ export function Dashboard({ sessions, dateLabel, statusLabel }) {
             {metrics.sources.byType.path.uniqueCount} unique
           </p>
           {metrics.sources.top.length ? (
-            <ul className="list-disc pl-5">
-              {metrics.sources.top.slice(0, 8).map((source) => (
-                <li key={source.key}>
-                  {source.label}: {source.count}
-                </li>
-              ))}
-            </ul>
+            <RankedBars
+              ariaLabel="Structured sources"
+              items={metrics.sources.top.slice(0, 8).map((source) => ({
+                key: source.key,
+                label: `${source.kind}: ${source.label}`,
+                count: source.count,
+              }))}
+            />
           ) : (
             <p>No structured sources in visible sessions.</p>
           )}
@@ -102,18 +101,49 @@ export function Dashboard({ sessions, dateLabel, statusLabel }) {
       </div>
       <MetricPanel title="Worklog volume by UTC day">
         {Object.keys(metrics.dailyVolume).length ? (
-          <ul className="grid gap-1 sm:grid-cols-2 lg:grid-cols-4">
-            {Object.entries(metrics.dailyVolume).map(([day, count]) => (
-              <li key={day} className="rounded border border-slate-200 px-2 py-1">
-                {day} UTC: {count}
-              </li>
-            ))}
-          </ul>
+          <RankedBars
+            ariaLabel="Worklog volume by UTC day"
+            items={Object.entries(metrics.dailyVolume).map(([day, count]) => ({
+              key: day,
+              label: `${day} UTC`,
+              count,
+            }))}
+          />
         ) : (
           <p>No valid createdAt values in visible sessions.</p>
         )}
       </MetricPanel>
     </section>
+  );
+}
+
+function RankedBars({ ariaLabel, items }) {
+  const maximum = Math.max(...items.map((item) => item.count), 1);
+  return (
+    <ul aria-label={ariaLabel} className="space-y-2">
+      {items.map((item) => (
+        <li key={item.key ?? item.label} className="space-y-1">
+          <div className="flex items-center justify-between gap-3">
+            <span>{item.label}</span>
+            <span className="font-medium">{item.count}</span>
+          </div>
+          <div
+            aria-label={`${item.label}: ${item.count}`}
+            aria-valuemax={maximum}
+            aria-valuemin="0"
+            aria-valuenow={item.count}
+            className="h-2 overflow-hidden rounded bg-slate-100"
+            role="meter"
+          >
+            <div
+              aria-hidden="true"
+              className="h-full rounded bg-slate-500"
+              style={{ width: barWidth(item.count, maximum) }}
+            />
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }
 
