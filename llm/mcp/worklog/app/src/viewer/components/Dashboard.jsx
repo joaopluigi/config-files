@@ -24,13 +24,10 @@ export function Dashboard({ sessions, dateLabel, statusLabel }) {
         {Object.entries(metrics.statusCounts).map(([status, count]) => (
           <MetricCard key={status} label={`${status} sessions`} value={count} />
         ))}
-        <MetricCard
-          label="Complete sessions"
-          value={`${metrics.completionCounts.complete} / ${metrics.sessionCount}`}
-        />
-        <MetricCard
-          label="Incomplete sessions"
-          value={`${metrics.completionCounts.incomplete} / ${metrics.sessionCount}`}
+        <CompletionCard
+          complete={metrics.completionCounts.complete}
+          incomplete={metrics.completionCounts.incomplete}
+          total={metrics.sessionCount}
         />
         <MetricCard
           label="Peer logs"
@@ -144,6 +141,62 @@ function RankedBars({ ariaLabel, items }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+function CompletionCard({ complete, incomplete, total }) {
+  const completeRatio = total ? complete / total : 0;
+  const completePercent = total ? Math.round(completeRatio * 100) : 0;
+  const label = `Completion: ${complete} complete, ${incomplete} incomplete, ${total} total`;
+
+  return (
+    <div
+      className="rounded border border-slate-200 bg-white p-4 sm:col-span-2"
+      aria-label="Completion"
+    >
+      <dt className="text-sm text-slate-600">Completion</dt>
+      <dd className="mt-2 flex items-center gap-4">
+        <svg
+          aria-label={label}
+          className="h-24 w-24 shrink-0 -rotate-90"
+          role="img"
+          viewBox="0 0 42 42"
+        >
+          <circle cx="21" cy="21" r="15.9" fill="none" stroke="#e2e8f0" strokeWidth="5" />
+          {total > 0 && (
+            <circle
+              cx="21"
+              cy="21"
+              r="15.9"
+              fill="none"
+              stroke="#2563eb"
+              strokeDasharray={`${completeRatio * 100} ${100 - completeRatio * 100}`}
+              strokeLinecap="butt"
+              strokeWidth="5"
+            />
+          )}
+          <text
+            x="21"
+            y="21"
+            dominantBaseline="middle"
+            fill="#0f172a"
+            fontSize="7"
+            fontWeight="600"
+            textAnchor="middle"
+            transform="rotate(90 21 21)"
+          >
+            {total ? `${completePercent}%` : '0/0'}
+          </text>
+        </svg>
+        <div className="space-y-1 text-sm">
+          <p className="font-semibold">
+            {total ? `${complete} / ${total} complete` : '0 / 0 complete'}
+          </p>
+          <p>Complete: {complete}</p>
+          <p>Incomplete: {incomplete}</p>
+        </div>
+      </dd>
+    </div>
   );
 }
 

@@ -4,9 +4,9 @@ import { Dashboard } from './Dashboard.jsx';
 
 const props = { dateLabel: 'All time', statusLabel: 'All' };
 
-const session = (createdAt, tag = 'progress', source = null) => ({
+const session = (createdAt, tag = 'progress', source = null, complete = false) => ({
   createdAt,
-  complete: false,
+  complete,
   entries: [
     {
       tag,
@@ -16,6 +16,69 @@ const session = (createdAt, tag = 'progress', source = null) => ({
 });
 
 describe('Dashboard visual metrics', () => {
+  it('renders completion donut counts and accessible label for filtered sessions', () => {
+    render(
+      <Dashboard
+        {...props}
+        dateLabel="October 1"
+        statusLabel="Open"
+        sessions={[
+          session('2026-10-01T00:00:00Z', 'progress', null, true),
+          session('2026-10-01T01:00:00Z'),
+        ]}
+      />,
+    );
+
+    expect(
+      screen.getByRole('img', { name: 'Completion: 1 complete, 1 incomplete, 2 total' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Complete: 1')).toBeInTheDocument();
+    expect(screen.getByText('Incomplete: 1')).toBeInTheDocument();
+    expect(screen.getByText('1 / 2 complete')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Visible scope: October 1 · status: Open. Metrics use filtered sessions; sort order does not affect them.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('renders zero complete and all incomplete sessions in the donut legend', () => {
+    render(
+      <Dashboard
+        {...props}
+        dateLabel="October 1"
+        statusLabel="Open"
+        sessions={[session('2026-10-01T00:00:00Z'), session('2026-10-01T01:00:00Z')]}
+      />,
+    );
+
+    expect(
+      screen.getByRole('img', { name: 'Completion: 0 complete, 2 incomplete, 2 total' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('0%')).toBeInTheDocument();
+    expect(screen.getByText('0 / 2 complete')).toBeInTheDocument();
+    expect(screen.getByText('Complete: 0')).toBeInTheDocument();
+    expect(screen.getByText('Incomplete: 2')).toBeInTheDocument();
+  });
+
+  it('handles all-complete and empty completion states without invalid values', () => {
+    const { rerender } = render(
+      <Dashboard {...props} sessions={[session('2026-10-01T00:00:00Z', 'progress', null, true)]} />,
+    );
+    expect(
+      screen.getByRole('img', { name: 'Completion: 1 complete, 0 incomplete, 1 total' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('100%')).toBeInTheDocument();
+
+    rerender(<Dashboard {...props} sessions={[]} />);
+    expect(
+      screen.getByRole('img', { name: 'Completion: 0 complete, 0 incomplete, 0 total' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('0/0')).toBeInTheDocument();
+    expect(screen.getByText('0 / 0 complete')).toBeInTheDocument();
+    expect(screen.queryByText(/NaN|Infinity/)).not.toBeInTheDocument();
+  });
+
   it('renders UTC daily bars with explicit labels, counts, and accessible values', () => {
     render(
       <Dashboard
