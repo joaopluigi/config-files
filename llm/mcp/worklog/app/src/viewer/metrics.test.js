@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { deriveDashboardMetrics, normalizeSource, sessionStatus } from './metrics.js';
 
-const entry = (tag, sources = []) => ({ tag, sources });
+const entry = (tag, sources = [], time) => ({
+  tag,
+  sources,
+  ...(time === undefined ? {} : { time }),
+});
 
 const base = {
   createdAt: '2026-12-08T10:00:00Z',
@@ -59,6 +63,70 @@ describe('dashboard metric derivation', () => {
       medianMs: 180_000,
     });
     expect(metrics.dailyVolume).toEqual({ '2026-12-08': 3 });
+  });
+
+  it('uses valid entry times as the normal closed-session duration fallback and precedence', () => {
+    const metrics = deriveDashboardMetrics([
+      {
+        createdAt: '2026-12-08T10:00:00Z',
+        status: 'closed',
+        entries: [entry('progress', [], '10:02:30')],
+      },
+      {
+        createdAt: '2026-12-08T10:00:00Z',
+        status: 'closed',
+        completedAt: '2026-12-08T10:01:00Z',
+        entries: [entry('progress', [], '2026-12-08T10:02:30Z')],
+      },
+      {
+        createdAt: '2026-12-08T10:00:00Z',
+        status: 'closed',
+        completedAt: 'not-a-time',
+        closedAt: 'also-not-a-time',
+        timing: { closed_at: 'invalid' },
+        entries: [entry('progress', [], '25:00:00'), entry('find', [], 'not-a-time')],
+      },
+      {
+        createdAt: '2026-12-08T10:00:00Z',
+        status: 'closed',
+        entries: [entry('progress', [], '10:01:00')],
+      },
+      {
+        createdAt: '2026-12-08T10:00:00Z',
+        status: 'open',
+        entries: [entry('progress', [], '10:05:00')],
+      },
+    ]);
+    expect(metrics.durations.normal).toMatchObject({
+      count: 3,
+      totalMs: 360_000,
+      meanMs: 120_000,
+      medianMs: 150_000,
+      minMs: 60_000,
+      maxMs: 150_000,
+    });
+  });
+
+  it('uses the latest normal terminal timestamp and preserves force-closed anchoring', () => {
+    const metrics = deriveDashboardMetrics([
+      {
+        createdAt: '2026-12-08T10:00:00Z',
+        status: 'closed',
+        completedAt: '2026-12-08T10:01:00Z',
+        closedAt: '2026-12-08T10:02:00Z',
+        timing: { closed_at: '2026-12-08T10:03:00Z' },
+        entries: [entry('progress', [], '10:04:00')],
+      },
+      {
+        createdAt: '2026-12-08T10:00:00Z',
+        status: 'force-closed',
+        forceClosed: { at: '2026-12-08T10:03:00Z' },
+        timing: { closed_at: '2026-12-08T10:05:00Z' },
+        entries: [entry('progress', [], '10:06:00')],
+      },
+    ]);
+    expect(metrics.durations.normal).toMatchObject({ count: 1, totalMs: 240_000 });
+    expect(metrics.durations.forceClosed).toMatchObject({ count: 1, totalMs: 180_000 });
   });
 
   it('treats present empty peers as zero and absent peers as omitted from the mean sample', () => {

@@ -50,9 +50,49 @@ function durationSummary(values) {
   };
 }
 
+function entryTimeValue(value, createdAt) {
+  if (typeof value !== 'string') return null;
+  const absolute = Date.parse(value);
+  if (Number.isFinite(absolute)) return absolute;
+  const match = value.match(/^(\d{2}):(\d{2}):(\d{2})$/);
+  if (!match || !createdAt) return null;
+  const [, hours, minutes, seconds] = match;
+  if (Number(hours) > 23 || Number(minutes) > 59 || Number(seconds) > 59) return null;
+  const started = new Date(createdAt);
+  if (!Number.isFinite(started.getTime())) return null;
+  const entryClock = Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds);
+  const startedClock =
+    started.getUTCHours() * 3600 + started.getUTCMinutes() * 60 + started.getUTCSeconds();
+  const rollover = entryClock < startedClock ? 1 : 0;
+  return Date.UTC(
+    started.getUTCFullYear(),
+    started.getUTCMonth(),
+    started.getUTCDate() + rollover,
+    Number(hours),
+    Number(minutes),
+    Number(seconds),
+  );
+}
+
+function latestEntryTime(session) {
+  const createdAt = session?.createdAt;
+  const values = entriesOf(session)
+    .map((entry) => entryTimeValue(entry?.time, createdAt))
+    .filter((value) => value !== null);
+  return values.length ? Math.max(...values) : null;
+}
+
 function terminalTime(session, forceClosed) {
   if (forceClosed) return session?.forceClosed?.at;
-  return session?.completedAt ?? session?.closedAt;
+  const candidates = [
+    session?.completedAt,
+    session?.closedAt,
+    session?.timing?.closed_at,
+    latestEntryTime(session),
+  ]
+    .map((value) => parseTime(value))
+    .filter((value) => value !== null);
+  return candidates.length ? Math.max(...candidates) : null;
 }
 
 function entriesOf(record) {
