@@ -496,7 +496,7 @@ describe('WorklogViewerScreen', () => {
     await act(async () => screen.getByRole('button', { name: 'Dashboard' }).click());
     expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument();
     expect(screen.getByText('closed sessions', { exact: true })).toBeInTheDocument();
-    expect(screen.getByText('example.com/private: 1', { exact: true })).toBeInTheDocument();
+    expect(screen.getByText('url: example.com/private', { exact: true })).toBeInTheDocument();
     expect(screen.queryByText(/secret/)).not.toBeInTheDocument();
     nowSpy.mockRestore();
   });
