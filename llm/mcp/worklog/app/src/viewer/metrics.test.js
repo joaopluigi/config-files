@@ -134,6 +134,41 @@ describe('dashboard metric derivation', () => {
     expect(metrics.peerLogs).toEqual({ sessionCount: 2, total: 2, mean: 1 });
   });
 
+  it('counts main and peer actor ownership, including duplicate actors and unknown values', () => {
+    expect(
+      deriveDashboardMetrics([
+        { actor: 'alice', peers: [{ actor: 'bob' }, { actor: 'alice' }] },
+        { actor: ' alice ', peers: [{ actor: '' }, {}] },
+        { peers: [null] },
+      ]).actorOwnership,
+    ).toEqual([
+      { actor: '(Unknown)', main: 1, peer: 3, total: 4 },
+      { actor: 'alice', main: 2, peer: 1, total: 3 },
+      { actor: 'bob', main: 0, peer: 1, total: 1 },
+    ]);
+  });
+
+  it('returns empty actor ownership for empty filtered sessions', () => {
+    expect(deriveDashboardMetrics([]).actorOwnership).toEqual([]);
+  });
+
+  it('keeps actor ownership counts invariant to session sort order', () => {
+    const sessions = [
+      { actor: 'z', peers: [{ actor: 'a' }] },
+      { actor: 'a', peers: [{ actor: 'z' }] },
+    ];
+    expect(deriveDashboardMetrics([...sessions].reverse()).actorOwnership).toEqual(
+      deriveDashboardMetrics(sessions).actorOwnership,
+    );
+  });
+
+  it('uses only the supplied filtered session scope and ignores entry actors', () => {
+    expect(
+      deriveDashboardMetrics([{ actor: 'visible', entries: [{ actor: 'entry-only' }], peers: [] }])
+        .actorOwnership,
+    ).toEqual([{ actor: 'visible', main: 1, peer: 0, total: 1 }]);
+  });
+
   it('aggregates parent and peer tags and canonical structured sources by kind', () => {
     const metrics = deriveDashboardMetrics([
       {
@@ -183,6 +218,7 @@ describe('dashboard metric derivation', () => {
         forceClosed: { count: 0 },
       },
       peerLogs: { sessionCount: 0, total: 0, mean: null },
+      actorOwnership: [{ actor: '(Unknown)', main: 1, peer: 0, total: 1 }],
       tagFrequencies: {},
       dailyVolume: {},
     });
@@ -208,6 +244,7 @@ describe('dashboard metric derivation', () => {
         },
       },
       peerLogs: { sessionCount: 0, total: 0, mean: null },
+      actorOwnership: [{ actor: '(Unknown)', main: 1, peer: 0, total: 1 }],
       tagFrequencies: {},
       sources: {
         referenceCount: 0,

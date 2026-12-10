@@ -89,6 +89,43 @@ export function Dashboard({ sessions, dateLabel, statusLabel }) {
           )}
         </MetricPanel>
       </div>
+      <MetricPanel title="Actor ownership">
+        {metrics.actorOwnership.length ? (
+          <table className="w-full text-left" aria-label="Actor ownership">
+            <caption className="sr-only">Actor ownership by main and peer worklogs</caption>
+            <thead>
+              <tr>
+                <th className="pr-4 font-semibold" scope="col">
+                  Actor
+                </th>
+                <th className="pr-4 font-semibold" scope="col">
+                  Main worklogs
+                </th>
+                <th className="pr-4 font-semibold" scope="col">
+                  Peer worklogs
+                </th>
+                <th className="font-semibold" scope="col">
+                  Total
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {metrics.actorOwnership.map((row) => (
+                <tr key={row.actor}>
+                  <th className="pr-4 font-normal" scope="row">
+                    {row.actor}
+                  </th>
+                  <td className="pr-4">{row.main}</td>
+                  <td className="pr-4">{row.peer}</td>
+                  <td>{row.total}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <p>No actors in visible sessions.</p>
+        )}
+      </MetricPanel>
       <MetricPanel title="Worklog volume by UTC day">
         {Object.keys(metrics.dailyVolume).length ? (
           <RankedBars

@@ -1,4 +1,5 @@
 const TERMINAL_STATUSES = new Set(['closed', 'force-closed']);
+const UNKNOWN_ACTOR = '(Unknown)';
 const EMPTY_DURATION = () => ({ count: 0, totalMs: 0, meanMs: null, minMs: null, maxMs: null });
 
 function asArray(value) {
@@ -99,6 +100,11 @@ function entriesOf(record) {
   return asArray(record?.entries ?? record?.log?.entries);
 }
 
+function normalizeActor(actor) {
+  if (typeof actor !== 'string' || !actor.trim()) return UNKNOWN_ACTOR;
+  return actor.trim();
+}
+
 function allEntries(session) {
   return [...entriesOf(session), ...asArray(session?.peers).flatMap((peer) => entriesOf(peer))];
 }
@@ -139,6 +145,14 @@ export function deriveDashboardMetrics(input) {
   const tagFrequencies = {};
   const sources = new Map();
   const dailyVolume = {};
+  const actorCounts = new Map();
+
+  const actorRow = (actor) => {
+    const label = normalizeActor(actor);
+    const existing = actorCounts.get(label) ?? { actor: label, main: 0, peer: 0 };
+    actorCounts.set(label, existing);
+    return existing;
+  };
 
   for (const session of sessions) {
     if (session === null || typeof session !== 'object' || Array.isArray(session)) continue;
@@ -160,6 +174,11 @@ export function deriveDashboardMetrics(input) {
 
     if (Array.isArray(session?.peers)) {
       peerLogCounts.push(session.peers.length);
+    }
+
+    actorRow(session.actor).main += 1;
+    for (const peer of asArray(session?.peers)) {
+      actorRow(peer?.actor).peer += 1;
     }
 
     for (const entry of allEntries(session)) {
@@ -188,6 +207,9 @@ export function deriveDashboardMetrics(input) {
   const topSources = [...sources.values()]
     .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
     .map(({ key, kind, label, count }) => ({ key, kind, label, count }));
+  const actorOwnership = [...actorCounts.values()]
+    .map((row) => ({ ...row, total: row.main + row.peer }))
+    .sort((a, b) => b.total - a.total || a.actor.localeCompare(b.actor));
   const sourceKinds = ['url', 'path'];
   const byType = Object.fromEntries(
     sourceKinds.map((kind) => {
@@ -211,6 +233,7 @@ export function deriveDashboardMetrics(input) {
       forceClosed: durationSummary(forceClosedDurations),
     },
     peerLogs,
+    actorOwnership,
     tagFrequencies,
     sources: {
       referenceCount: topSources.reduce((sum, source) => sum + source.count, 0),

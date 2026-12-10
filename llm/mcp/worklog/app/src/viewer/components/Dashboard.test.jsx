@@ -164,6 +164,31 @@ describe('Dashboard visual metrics', () => {
     expect(screen.queryByText(/token=secret|private/)).not.toBeInTheDocument();
   });
 
+  it('renders an accessible actor ownership table in deterministic order', () => {
+    render(
+      <Dashboard
+        {...props}
+        sessions={[
+          { actor: 'beta', peers: [{ actor: 'alpha' }] },
+          { actor: 'alpha', peers: [{ actor: 'beta' }, { actor: 'alpha' }] },
+        ]}
+      />,
+    );
+
+    const table = screen.getByRole('table', { name: 'Actor ownership' });
+    expect(table).toHaveTextContent('Actor');
+    expect(table).toHaveTextContent('Main worklogs');
+    expect(table).toHaveTextContent('Peer worklogs');
+    expect(table).toHaveTextContent('Total');
+    const rows = screen.getAllByRole('row');
+    expect(rows.slice(1).map((row) => row.textContent)).toEqual(['alpha123', 'beta112']);
+  });
+
+  it('renders an actor ownership empty state', () => {
+    render(<Dashboard {...props} sessions={[]} />);
+    expect(screen.getByText('No actors in visible sessions.')).toBeInTheDocument();
+  });
+
   it('keeps empty and single/equal-value cases safe', () => {
     const { rerender } = render(<Dashboard {...props} sessions={[]} />);
     expect(screen.getByText('No valid createdAt values in visible sessions.')).toBeInTheDocument();
