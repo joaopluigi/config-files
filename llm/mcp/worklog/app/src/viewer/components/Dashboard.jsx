@@ -21,14 +21,7 @@ export function Dashboard({ sessions, dateLabel, statusLabel }) {
         </p>
       </div>
       <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {Object.entries(metrics.statusCounts).map(([status, count]) => (
-          <MetricCard key={status} label={`${status} sessions`} value={count} />
-        ))}
-        <CompletionCard
-          complete={metrics.completionCounts.complete}
-          incomplete={metrics.completionCounts.incomplete}
-          total={metrics.sessionCount}
-        />
+        <LifecycleCard metrics={metrics} />
         <MetricCard
           label="Peer logs"
           value={`${metrics.peerLogs.total} total`}
@@ -144,37 +137,56 @@ function RankedBars({ ariaLabel, items }) {
   );
 }
 
-function CompletionCard({ complete, incomplete, total }) {
-  const completeRatio = total ? complete / total : 0;
-  const completePercent = total ? Math.round(completeRatio * 100) : 0;
-  const label = `Completion: ${complete} complete, ${incomplete} incomplete, ${total} total`;
+function LifecycleCard({ metrics }) {
+  const { statusCounts, completionCounts, sessionCount } = metrics;
+  const statuses = [
+    ['open', statusCounts.open, '#f59e0b'],
+    ['closed', statusCounts.closed, '#22c55e'],
+    ['force-closed', statusCounts['force-closed'], '#ef4444'],
+  ];
+  const completionPercent = sessionCount
+    ? Math.round((completionCounts.complete / sessionCount) * 100)
+    : 0;
+  const accessibleLabel = `Lifecycle: ${statuses
+    .map(([status, count]) => `${count} ${status}`)
+    .join(
+      ', ',
+    )}; ${completionCounts.complete} complete, ${completionCounts.incomplete} incomplete, ${sessionCount} total`;
+  let offset = 0;
 
   return (
     <div
       className="rounded border border-slate-200 bg-white p-4 sm:col-span-2"
-      aria-label="Completion"
+      aria-label="Lifecycle"
     >
-      <dt className="text-sm text-slate-600">Completion</dt>
+      <dt className="text-sm text-slate-600">Lifecycle</dt>
       <dd className="mt-2 flex items-center gap-4">
         <svg
-          aria-label={label}
+          aria-label={accessibleLabel}
           className="h-24 w-24 shrink-0 -rotate-90"
           role="img"
           viewBox="0 0 42 42"
         >
           <circle cx="21" cy="21" r="15.9" fill="none" stroke="#e2e8f0" strokeWidth="5" />
-          {total > 0 && (
-            <circle
-              cx="21"
-              cy="21"
-              r="15.9"
-              fill="none"
-              stroke="#2563eb"
-              strokeDasharray={`${completeRatio * 100} ${100 - completeRatio * 100}`}
-              strokeLinecap="butt"
-              strokeWidth="5"
-            />
-          )}
+          {sessionCount > 0 &&
+            statuses.map(([status, count, color]) => {
+              const length = (count / sessionCount) * 100;
+              const circle = (
+                <circle
+                  key={status}
+                  cx="21"
+                  cy="21"
+                  r="15.9"
+                  fill="none"
+                  stroke={color}
+                  strokeDasharray={`${length} ${100 - length}`}
+                  strokeDashoffset={-offset}
+                  strokeWidth="5"
+                />
+              );
+              offset += length;
+              return circle;
+            })}
           <text
             x="21"
             y="21"
@@ -185,15 +197,20 @@ function CompletionCard({ complete, incomplete, total }) {
             textAnchor="middle"
             transform="rotate(90 21 21)"
           >
-            {total ? `${completePercent}%` : '0/0'}
+            {completionPercent}%
           </text>
         </svg>
         <div className="space-y-1 text-sm">
           <p className="font-semibold">
-            {total ? `${complete} / ${total} complete` : '0 / 0 complete'}
+            {completionCounts.complete} / {sessionCount} complete
           </p>
-          <p>Complete: {complete}</p>
-          <p>Incomplete: {incomplete}</p>
+          <p>Complete: {completionCounts.complete}</p>
+          <p>Incomplete: {completionCounts.incomplete}</p>
+          {statuses.map(([status, count]) => (
+            <p key={status}>
+              <span>{status} sessions</span> <span>{count}</span>
+            </p>
+          ))}
         </div>
       </dd>
     </div>

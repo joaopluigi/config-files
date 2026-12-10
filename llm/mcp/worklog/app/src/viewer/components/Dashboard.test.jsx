@@ -16,25 +16,32 @@ const session = (createdAt, tag = 'progress', source = null, complete = false) =
 });
 
 describe('Dashboard visual metrics', () => {
-  it('renders completion donut counts and accessible label for filtered sessions', () => {
+  it('renders one accessible lifecycle donut with visible status and completion labels', () => {
     render(
       <Dashboard
         {...props}
         dateLabel="October 1"
         statusLabel="Open"
         sessions={[
-          session('2026-10-01T00:00:00Z', 'progress', null, true),
-          session('2026-10-01T01:00:00Z'),
+          { ...session('2026-10-01T00:00:00Z'), status: 'open' },
+          { ...session('2026-10-01T01:00:00Z', 'progress', null, true), status: 'closed' },
+          { ...session('2026-10-01T02:00:00Z'), status: 'force-closed' },
         ]}
       />,
     );
 
+    expect(screen.getAllByRole('img')).toHaveLength(1);
     expect(
-      screen.getByRole('img', { name: 'Completion: 1 complete, 1 incomplete, 2 total' }),
+      screen.getByRole('img', {
+        name: 'Lifecycle: 1 open, 1 closed, 1 force-closed; 1 complete, 2 incomplete, 3 total',
+      }),
     ).toBeInTheDocument();
+    expect(screen.getByText('open sessions')).toBeInTheDocument();
+    expect(screen.getByText('closed sessions')).toBeInTheDocument();
+    expect(screen.getByText('force-closed sessions')).toBeInTheDocument();
     expect(screen.getByText('Complete: 1')).toBeInTheDocument();
-    expect(screen.getByText('Incomplete: 1')).toBeInTheDocument();
-    expect(screen.getByText('1 / 2 complete')).toBeInTheDocument();
+    expect(screen.getByText('Incomplete: 2')).toBeInTheDocument();
+    expect(screen.getByText('1 / 3 complete')).toBeInTheDocument();
     expect(
       screen.getByText(
         'Visible scope: October 1 · status: Open. Metrics use filtered sessions; sort order does not affect them.',
@@ -53,7 +60,9 @@ describe('Dashboard visual metrics', () => {
     );
 
     expect(
-      screen.getByRole('img', { name: 'Completion: 0 complete, 2 incomplete, 2 total' }),
+      screen.getByRole('img', {
+        name: 'Lifecycle: 2 open, 0 closed, 0 force-closed; 0 complete, 2 incomplete, 2 total',
+      }),
     ).toBeInTheDocument();
     expect(screen.getByText('0%')).toBeInTheDocument();
     expect(screen.getByText('0 / 2 complete')).toBeInTheDocument();
@@ -61,20 +70,47 @@ describe('Dashboard visual metrics', () => {
     expect(screen.getByText('Incomplete: 2')).toBeInTheDocument();
   });
 
-  it('handles all-complete and empty completion states without invalid values', () => {
+  it('uses status slices and completion counts independently', () => {
+    render(
+      <Dashboard
+        {...props}
+        sessions={[
+          { ...session('2026-10-01T00:00:00Z', 'progress', null, true), status: 'open' },
+          { ...session('2026-10-01T01:00:00Z'), status: 'closed' },
+        ]}
+      />,
+    );
+
+    expect(
+      screen.getByRole('img', {
+        name: 'Lifecycle: 1 open, 1 closed, 0 force-closed; 1 complete, 1 incomplete, 2 total',
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('1 / 2 complete')).toBeInTheDocument();
+  });
+
+  it('handles empty and all-one-status states without invalid values', () => {
     const { rerender } = render(
-      <Dashboard {...props} sessions={[session('2026-10-01T00:00:00Z', 'progress', null, true)]} />,
+      <Dashboard
+        {...props}
+        sessions={[{ ...session('2026-10-01T00:00:00Z'), complete: true, status: 'closed' }]}
+      />,
     );
     expect(
-      screen.getByRole('img', { name: 'Completion: 1 complete, 0 incomplete, 1 total' }),
+      screen.getByRole('img', {
+        name: 'Lifecycle: 0 open, 1 closed, 0 force-closed; 1 complete, 0 incomplete, 1 total',
+      }),
     ).toBeInTheDocument();
     expect(screen.getByText('100%')).toBeInTheDocument();
+    expect(screen.getByText('closed sessions')).toBeInTheDocument();
 
     rerender(<Dashboard {...props} sessions={[]} />);
     expect(
-      screen.getByRole('img', { name: 'Completion: 0 complete, 0 incomplete, 0 total' }),
+      screen.getByRole('img', {
+        name: 'Lifecycle: 0 open, 0 closed, 0 force-closed; 0 complete, 0 incomplete, 0 total',
+      }),
     ).toBeInTheDocument();
-    expect(screen.getByText('0/0')).toBeInTheDocument();
+    expect(screen.getByText('0%')).toBeInTheDocument();
     expect(screen.getByText('0 / 0 complete')).toBeInTheDocument();
     expect(screen.queryByText(/NaN|Infinity/)).not.toBeInTheDocument();
   });
