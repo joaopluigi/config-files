@@ -142,9 +142,127 @@ describe('dashboard metric derivation', () => {
         { peers: [null] },
       ]).actorOwnership,
     ).toEqual([
-      { actor: '(Unknown)', main: 1, peer: 3, total: 4 },
-      { actor: 'alice', main: 2, peer: 1, total: 3 },
-      { actor: 'bob', main: 0, peer: 1, total: 1 },
+      {
+        actor: '(Unknown)',
+        main: 1,
+        peer: 3,
+        total: 4,
+        averageDurationMs: null,
+        durationSampleCount: 0,
+      },
+      {
+        actor: 'alice',
+        main: 2,
+        peer: 1,
+        total: 3,
+        averageDurationMs: null,
+        durationSampleCount: 0,
+      },
+      {
+        actor: 'bob',
+        main: 0,
+        peer: 1,
+        total: 1,
+        averageDurationMs: null,
+        durationSampleCount: 0,
+      },
+    ]);
+  });
+
+  it('averages one valid duration sample per completed main or peer worklog', () => {
+    const metrics = deriveDashboardMetrics([
+      {
+        actor: 'alice',
+        createdAt: '2026-12-08T10:00:00Z',
+        status: 'closed',
+        complete: true,
+        completedAt: '2026-12-08T10:01:00Z',
+        peers: [
+          {
+            actor: 'alice',
+            createdAt: '2026-12-08T10:00:00Z',
+            status: 'closed',
+            complete: true,
+            completedAt: '2026-12-08T10:03:00Z',
+          },
+          {
+            actor: 'bob',
+            createdAt: '2026-12-08T10:00:00Z',
+            status: 'closed',
+            complete: true,
+            completedAt: '2026-12-08T10:02:00Z',
+          },
+        ],
+      },
+    ]);
+    expect(metrics.actorOwnership).toEqual([
+      {
+        actor: 'alice',
+        main: 1,
+        peer: 1,
+        total: 2,
+        averageDurationMs: 120_000,
+        durationSampleCount: 2,
+      },
+      {
+        actor: 'bob',
+        main: 0,
+        peer: 1,
+        total: 1,
+        averageDurationMs: 120_000,
+        durationSampleCount: 1,
+      },
+    ]);
+  });
+
+  it('excludes incomplete, open, force-closed without explicit completion, and invalid durations', () => {
+    const metrics = deriveDashboardMetrics([
+      {
+        actor: 'alice',
+        createdAt: '2026-12-08T10:00:00Z',
+        status: 'closed',
+        complete: false,
+        completedAt: '2026-12-08T10:01:00Z',
+        peers: [
+          {
+            actor: 'alice',
+            createdAt: '2026-12-08T10:00:00Z',
+            status: 'open',
+            complete: true,
+            completedAt: '2026-12-08T10:02:00Z',
+          },
+          {
+            actor: 'alice',
+            createdAt: '2026-12-08T10:00:00Z',
+            status: 'force-closed',
+            forceClosed: { at: '2026-12-08T10:03:00Z' },
+          },
+          {
+            actor: 'alice',
+            createdAt: 'not-a-time',
+            status: 'closed',
+            complete: true,
+            completedAt: '2026-12-08T10:04:00Z',
+          },
+          {
+            actor: 'alice',
+            createdAt: '2026-12-08T10:00:00Z',
+            status: 'force-closed',
+            complete: true,
+            forceClosed: { at: '2026-12-08T10:03:00Z' },
+          },
+        ],
+      },
+    ]);
+    expect(metrics.actorOwnership).toEqual([
+      {
+        actor: 'alice',
+        main: 1,
+        peer: 4,
+        total: 5,
+        averageDurationMs: 180_000,
+        durationSampleCount: 1,
+      },
     ]);
   });
 
@@ -166,7 +284,16 @@ describe('dashboard metric derivation', () => {
     expect(
       deriveDashboardMetrics([{ actor: 'visible', entries: [{ actor: 'entry-only' }], peers: [] }])
         .actorOwnership,
-    ).toEqual([{ actor: 'visible', main: 1, peer: 0, total: 1 }]);
+    ).toEqual([
+      {
+        actor: 'visible',
+        main: 1,
+        peer: 0,
+        total: 1,
+        averageDurationMs: null,
+        durationSampleCount: 0,
+      },
+    ]);
   });
 
   it('aggregates parent and peer tags and canonical structured sources by kind', () => {
@@ -175,23 +302,38 @@ describe('dashboard metric derivation', () => {
         entries: [
           entry('progress', [{ kind: 'url', value: 'https://example.com/a?q=1' }]),
           entry('find', [{ kind: 'path', value: '/one/two/report.md' }]),
+          entry('find', [{ kind: 'future', value: 'opaque-id' }]),
         ],
         peers: [
           { entries: [entry('progress', [{ kind: 'url', value: 'https://example.com/a#x' }])] },
         ],
       },
     ]);
-    expect(metrics.tagFrequencies).toEqual({ progress: 2, find: 1 });
-    expect(metrics.sources.referenceCount).toBe(3);
-    expect(metrics.sources.uniqueCount).toBe(2);
+    expect(metrics.tagFrequencies).toEqual({ progress: 2, find: 2 });
+    expect(metrics.sources.referenceCount).toBe(4);
+    expect(metrics.sources.uniqueCount).toBe(3);
     expect(metrics.sources.byType).toEqual({
-      url: { referenceCount: 2, uniqueCount: 1 },
+      future: { referenceCount: 1, uniqueCount: 1 },
       path: { referenceCount: 1, uniqueCount: 1 },
+      url: { referenceCount: 2, uniqueCount: 1 },
     });
     expect(metrics.sources.top).toEqual([
       { key: 'url:https://example.com/a', kind: 'url', label: 'example.com/a', count: 2 },
+      { key: 'future:opaque-id', kind: 'future', label: 'opaque-id', count: 1 },
       { key: 'path:/one/two/report.md', kind: 'path', label: 'two/report.md', count: 1 },
     ]);
+  });
+
+  it('counts only references in the supplied filtered session scope', () => {
+    const metrics = deriveDashboardMetrics([
+      { entries: [entry('visible', [{ kind: 'url', value: 'https://example.com/visible' }])] },
+    ]);
+    expect(metrics.sources).toMatchObject({
+      referenceCount: 1,
+      uniqueCount: 1,
+      byType: { url: { referenceCount: 1, uniqueCount: 1 } },
+    });
+    expect(metrics.sources.byType.path).toBeUndefined();
   });
 
   it('normalizes URL query and fragments and safely labels paths', () => {
@@ -218,7 +360,16 @@ describe('dashboard metric derivation', () => {
         forceClosed: { count: 0 },
       },
       peerLogs: { sessionCount: 0, total: 0, mean: null },
-      actorOwnership: [{ actor: '(Unknown)', main: 1, peer: 0, total: 1 }],
+      actorOwnership: [
+        {
+          actor: '(Unknown)',
+          main: 1,
+          peer: 0,
+          total: 1,
+          averageDurationMs: null,
+          durationSampleCount: 0,
+        },
+      ],
       tagFrequencies: {},
       dailyVolume: {},
     });
@@ -244,15 +395,21 @@ describe('dashboard metric derivation', () => {
         },
       },
       peerLogs: { sessionCount: 0, total: 0, mean: null },
-      actorOwnership: [{ actor: '(Unknown)', main: 1, peer: 0, total: 1 }],
+      actorOwnership: [
+        {
+          actor: '(Unknown)',
+          main: 1,
+          peer: 0,
+          total: 1,
+          averageDurationMs: null,
+          durationSampleCount: 0,
+        },
+      ],
       tagFrequencies: {},
       sources: {
         referenceCount: 0,
         uniqueCount: 0,
-        byType: {
-          url: { referenceCount: 0, uniqueCount: 0 },
-          path: { referenceCount: 0, uniqueCount: 0 },
-        },
+        byType: {},
         top: [],
       },
       dailyVolume: {},

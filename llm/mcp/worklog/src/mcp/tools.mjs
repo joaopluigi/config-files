@@ -172,7 +172,7 @@ export function createServer() {
               sources: z
                 .array(
                   z.object({
-                    kind: z.enum(['url', 'path']),
+                    kind: z.string().trim().min(1),
                     value: z.string(),
                   }),
                 )

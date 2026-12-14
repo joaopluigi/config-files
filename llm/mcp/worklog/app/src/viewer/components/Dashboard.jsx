@@ -4,6 +4,8 @@ const duration = (ms) => (ms == null ? '—' : `${(ms / 60000).toFixed(1)} min`)
 const entries = (object) =>
   Object.entries(object).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 const barWidth = (value, maximum) => `${Math.max(0, (value / Math.max(maximum, 1)) * 100)}%`;
+const formatSourceKind = (kind) =>
+  kind.toLowerCase() === 'url' ? 'URL' : `${kind[0].toUpperCase()}${kind.slice(1)}`;
 
 export function Dashboard({ sessions, dateLabel, statusLabel }) {
   const metrics = deriveDashboardMetrics(sessions);
@@ -69,12 +71,15 @@ export function Dashboard({ sessions, dateLabel, statusLabel }) {
           <p>
             References: {metrics.sources.referenceCount} · Unique: {metrics.sources.uniqueCount}
           </p>
-          <p>
-            URLs: {metrics.sources.byType.url.referenceCount} references /{' '}
-            {metrics.sources.byType.url.uniqueCount} unique · Paths:{' '}
-            {metrics.sources.byType.path.referenceCount} references /{' '}
-            {metrics.sources.byType.path.uniqueCount} unique
-          </p>
+          {Object.entries(metrics.sources.byType).length ? (
+            <ul aria-label="Source references by type">
+              {Object.entries(metrics.sources.byType).map(([kind, summary]) => (
+                <li key={kind}>
+                  {formatSourceKind(kind)} {summary.referenceCount} references
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {metrics.sources.top.length ? (
             <RankedBars
               ariaLabel="Structured sources"
@@ -92,20 +97,19 @@ export function Dashboard({ sessions, dateLabel, statusLabel }) {
       <MetricPanel title="Actor ownership">
         {metrics.actorOwnership.length ? (
           <table className="w-full text-left" aria-label="Actor ownership">
-            <caption className="sr-only">Actor ownership by main and peer worklogs</caption>
+            <caption className="sr-only">
+              Actor ownership by combined main and peer worklogs
+            </caption>
             <thead>
               <tr>
                 <th className="pr-4 font-semibold" scope="col">
                   Actor
                 </th>
-                <th className="pr-4 font-semibold" scope="col">
-                  Main worklogs
-                </th>
-                <th className="pr-4 font-semibold" scope="col">
-                  Peer worklogs
-                </th>
                 <th className="font-semibold" scope="col">
                   Total
+                </th>
+                <th className="font-semibold" scope="col">
+                  Average duration
                 </th>
               </tr>
             </thead>
@@ -115,9 +119,8 @@ export function Dashboard({ sessions, dateLabel, statusLabel }) {
                   <th className="pr-4 font-normal" scope="row">
                     {row.actor}
                   </th>
-                  <td className="pr-4">{row.main}</td>
-                  <td className="pr-4">{row.peer}</td>
                   <td>{row.total}</td>
+                  <td>{duration(row.averageDurationMs)}</td>
                 </tr>
               ))}
             </tbody>
