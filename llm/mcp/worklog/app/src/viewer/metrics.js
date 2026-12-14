@@ -111,10 +111,11 @@ function allEntries(session) {
 
 /** Normalize URLs to origin+path and paths to their final two segments for safe labels. */
 export function normalizeSource(source) {
-  if (!source || typeof source.value !== 'string') return null;
+  if (!source || typeof source.value !== 'string' || typeof source.kind !== 'string') return null;
   const value = source.value.trim();
-  if (!value || (source.kind !== 'url' && source.kind !== 'path')) return null;
-  if (source.kind === 'url') {
+  const kind = source.kind.trim();
+  if (!value || !kind) return null;
+  if (kind === 'url') {
     try {
       const url = new URL(value);
       if (!['http:', 'https:'].includes(url.protocol)) return null;
@@ -127,10 +128,13 @@ export function normalizeSource(source) {
       return null;
     }
   }
-  const segments = value.split(/[\\/]+/).filter(Boolean);
-  if (!segments.length) return null;
-  const label = segments.slice(-2).join('/');
-  return { key: `path:${value}`, label, kind: 'path' };
+  if (kind === 'path') {
+    const segments = value.split(/[\\/]+/).filter(Boolean);
+    if (!segments.length) return null;
+    const label = segments.slice(-2).join('/');
+    return { key: `path:${value}`, label, kind: 'path' };
+  }
+  return { key: `${kind}:${value}`, label: value, kind };
 }
 
 export function deriveDashboardMetrics(input) {
@@ -149,9 +153,25 @@ export function deriveDashboardMetrics(input) {
 
   const actorRow = (actor) => {
     const label = normalizeActor(actor);
-    const existing = actorCounts.get(label) ?? { actor: label, main: 0, peer: 0 };
+    const existing = actorCounts.get(label) ?? {
+      actor: label,
+      main: 0,
+      peer: 0,
+      durationTotalMs: 0,
+      durationSampleCount: 0,
+    };
     actorCounts.set(label, existing);
     return existing;
+  };
+
+  const addActorDuration = (row, record, status) => {
+    if (!TERMINAL_STATUSES.has(status) || !completion(record, status)) return;
+    if (status === 'force-closed' && record?.complete !== true) return;
+    const end = parseTime(terminalTime(record, status === 'force-closed'));
+    const start = parseTime(record?.createdAt);
+    if (start === null || end === null || end < start) return;
+    row.durationTotalMs += end - start;
+    row.durationSampleCount += 1;
   };
 
   for (const session of sessions) {
@@ -176,9 +196,14 @@ export function deriveDashboardMetrics(input) {
       peerLogCounts.push(session.peers.length);
     }
 
-    actorRow(session.actor).main += 1;
+    const mainActor = actorRow(session.actor);
+    mainActor.main += 1;
+    addActorDuration(mainActor, session, status);
     for (const peer of asArray(session?.peers)) {
-      actorRow(peer?.actor).peer += 1;
+      const peerStatus = sessionStatus(peer);
+      const peerActor = actorRow(peer?.actor);
+      peerActor.peer += 1;
+      addActorDuration(peerActor, peer, peerStatus);
     }
 
     for (const entry of allEntries(session)) {
@@ -208,20 +233,26 @@ export function deriveDashboardMetrics(input) {
     .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
     .map(({ key, kind, label, count }) => ({ key, kind, label, count }));
   const actorOwnership = [...actorCounts.values()]
-    .map((row) => ({ ...row, total: row.main + row.peer }))
+    .map(({ durationTotalMs, durationSampleCount, ...row }) => ({
+      ...row,
+      total: row.main + row.peer,
+      averageDurationMs: durationSampleCount ? durationTotalMs / durationSampleCount : null,
+      durationSampleCount,
+    }))
     .sort((a, b) => b.total - a.total || a.actor.localeCompare(b.actor));
-  const sourceKinds = ['url', 'path'];
   const byType = Object.fromEntries(
-    sourceKinds.map((kind) => {
-      const typed = topSources.filter((source) => source.kind === kind);
-      return [
-        kind,
-        {
-          referenceCount: typed.reduce((sum, source) => sum + source.count, 0),
-          uniqueCount: typed.length,
-        },
-      ];
-    }),
+    [...new Set(topSources.map((source) => source.kind))]
+      .sort((a, b) => a.localeCompare(b))
+      .map((kind) => {
+        const typed = topSources.filter((source) => source.kind === kind);
+        return [
+          kind,
+          {
+            referenceCount: typed.reduce((sum, source) => sum + source.count, 0),
+            uniqueCount: typed.length,
+          },
+        ];
+      }),
   );
 
   return {

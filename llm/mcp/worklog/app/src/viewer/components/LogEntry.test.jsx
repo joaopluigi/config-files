@@ -138,6 +138,21 @@ describe('LogEntry', () => {
     expect(link).toHaveAttribute('href', 'file:///Users/tester/project/docs/space%2520name.txt');
   });
 
+  it('renders unknown structured source kinds as visible text without a link', () => {
+    render(
+      <LogEntry
+        entry={{
+          ...entry,
+          message: 'future source',
+          sources: [{ kind: ' Citation ', value: 'citation-123' }],
+        }}
+      />,
+    );
+
+    expect(screen.getByText('citation-123')).toBeInTheDocument();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  });
+
   it('keeps ordinary message prose separate from sources', () => {
     const message = 'the message contains an unlinked reference to example.com';
     render(<LogEntry entry={{ ...entry, message, sources: [] }} />);

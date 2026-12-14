@@ -164,6 +164,29 @@ describe('Dashboard visual metrics', () => {
     expect(screen.queryByText(/token=secret|private/)).not.toBeInTheDocument();
   });
 
+  it('renders dynamic source reference rows for URL, Path, and future kinds', () => {
+    render(
+      <Dashboard
+        {...props}
+        sessions={[
+          {
+            entries: [
+              { sources: [{ kind: 'url', value: 'https://example.test/a' }] },
+              { sources: [{ kind: 'url', value: 'https://example.test/a?duplicate=1' }] },
+              { sources: [{ kind: 'path', value: '/tmp/report.md' }] },
+              { sources: [{ kind: 'future', value: 'opaque-id' }] },
+            ],
+          },
+        ]}
+      />,
+    );
+
+    const rows = screen.getByRole('list', { name: 'Source references by type' });
+    expect(rows).toHaveTextContent('URL 2 references');
+    expect(rows).toHaveTextContent('Path 1 references');
+    expect(rows).toHaveTextContent('Future 1 references');
+  });
+
   it('renders an accessible actor ownership table in deterministic order', () => {
     render(
       <Dashboard
@@ -176,12 +199,37 @@ describe('Dashboard visual metrics', () => {
     );
 
     const table = screen.getByRole('table', { name: 'Actor ownership' });
-    expect(table).toHaveTextContent('Actor');
-    expect(table).toHaveTextContent('Main worklogs');
-    expect(table).toHaveTextContent('Peer worklogs');
-    expect(table).toHaveTextContent('Total');
+    expect(screen.getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
+      'Actor',
+      'Total',
+      'Average duration',
+    ]);
+    expect(table).not.toHaveTextContent('Main worklogs');
+    expect(table).not.toHaveTextContent('Peer worklogs');
     const rows = screen.getAllByRole('row');
-    expect(rows.slice(1).map((row) => row.textContent)).toEqual(['alpha123', 'beta112']);
+    expect(rows.slice(1).map((row) => row.textContent)).toEqual(['alpha3—', 'beta2—']);
+  });
+
+  it('renders completed actor average duration and an empty value when unsampled', () => {
+    render(
+      <Dashboard
+        {...props}
+        sessions={[
+          {
+            actor: 'alpha',
+            createdAt: '2026-10-01T00:00:00Z',
+            status: 'closed',
+            complete: true,
+            completedAt: '2026-10-01T00:02:00Z',
+            peers: [{ actor: 'beta' }],
+          },
+        ]}
+      />,
+    );
+
+    const table = screen.getByRole('table', { name: 'Actor ownership' });
+    expect(table).toHaveTextContent('alpha12.0 min');
+    expect(table).toHaveTextContent('beta1—');
   });
 
   it('renders an actor ownership empty state', () => {

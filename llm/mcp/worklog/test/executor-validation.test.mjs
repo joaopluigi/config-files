@@ -213,9 +213,46 @@ test('MCP tools/list exposes the structured sources entry schema', async () => {
     const entry = append.inputSchema.properties.entries.items;
     const sources = entry.properties.sources;
     assert.equal(sources.type, 'array');
-    assert.deepEqual(sources.items.properties.kind.enum, ['url', 'path']);
+    assert.equal(sources.items.properties.kind.type, 'string');
+    assert.equal(sources.items.properties.kind.minLength, 1);
+    assert.equal(sources.items.properties.kind.enum, undefined);
     assert.equal(sources.items.properties.value.type, 'string');
     assert.deepEqual(Object.keys(sources.items.properties).sort(), ['kind', 'value']);
+  } finally {
+    client.child.kill('SIGTERM');
+  }
+});
+
+test('MCP rejects blank source kinds before append', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'worklog-mcp-'));
+  const client = await startClient(dir);
+  try {
+    const session = resultText(
+      await call(client, 'worklog_session_create', {
+        actor: 'orchestrator',
+        goal: 'malformed source kind',
+        done: 'done',
+        steps: ['append'],
+      }),
+    );
+    const response = await client.request('tools/call', {
+      name: 'worklog_append',
+      arguments: {
+        orchestrationId: session.orchestrationId,
+        capabilityToken: session.capabilityToken,
+        actor: 'orchestrator',
+        entries: [
+          {
+            item: 1,
+            tag: 'find',
+            message: 'invalid source',
+            sources: [{ kind: '   ', value: 'notes.md' }],
+          },
+        ],
+      },
+    });
+    assert.equal(response.result.isError, true);
+    assert.match(response.result.content[0].text, /too_small|minimum|kind/);
   } finally {
     client.child.kill('SIGTERM');
   }
@@ -235,7 +272,13 @@ test('MCP append and read preserve structured source objects and order', async (
     );
     const sources = [
       { kind: 'url', value: 'https://example.com/spec' },
+      { kind: ' path ', value: '/tmp/worklog-spec.md' },
+      { kind: 'future-kind', value: 'notes/../future.md' },
+    ];
+    const normalizedSources = [
+      { kind: 'url', value: 'https://example.com/spec' },
       { kind: 'path', value: '/tmp/worklog-spec.md' },
+      { kind: 'future-kind', value: 'notes/../future.md' },
     ];
     const response = await client.request('tools/call', {
       name: 'worklog_append',
@@ -253,7 +296,7 @@ test('MCP append and read preserve structured source objects and order', async (
     const appended = JSON.parse(response.result.content[0].text);
     assert.deepEqual(
       appended.map(({ sources: actual }) => actual),
-      [sources, sources],
+      [normalizedSources, normalizedSources],
     );
     assert.deepEqual(
       appended.map(({ message }) => message),
@@ -272,7 +315,7 @@ test('MCP append and read preserve structured source objects and order', async (
     );
     assert.deepEqual(
       read.entries.map(({ sources: actual }) => actual),
-      [sources, sources],
+      [normalizedSources, normalizedSources],
     );
     assert.deepEqual(
       read.entries.map(({ message }) => message),

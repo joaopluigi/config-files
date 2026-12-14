@@ -28,7 +28,9 @@ test('source shape, kind, value, URL scheme, and path traversal are rejected', (
   const invalidSources = [
     null,
     {},
-    { kind: 'file', value: 'notes.md' },
+    { kind: '', value: 'notes.md' },
+    { kind: '   ', value: 'notes.md' },
+    { kind: 42, value: 'notes.md' },
     { kind: 'path', value: '' },
     { kind: 'path', value: 'notes\n.md' },
     { kind: 'url', value: 'javascript:alert(1)' },
@@ -44,6 +46,30 @@ test('source shape, kind, value, URL scheme, and path traversal are rejected', (
   for (const source of invalidSources) {
     assert.throws(() => validateSources([source]), /source|unsafe/);
   }
+});
+
+test('future and unknown source kinds pass while padded canonical kinds use canonical validation', () => {
+  const sources = [
+    { kind: ' future-kind ', value: 'notes/../allowed-as-unknown-kind.md' },
+    { kind: ' url ', value: 'https://example.com/evidence' },
+    { kind: ' path ', value: 'safe/notes.md' },
+    { kind: 'document-path', value: '../notes.md' },
+  ];
+
+  assert.deepEqual(validateSources(sources), [
+    { kind: 'future-kind', value: 'notes/../allowed-as-unknown-kind.md' },
+    { kind: 'url', value: 'https://example.com/evidence' },
+    { kind: 'path', value: 'safe/notes.md' },
+    { kind: 'document-path', value: '../notes.md' },
+  ]);
+  assert.throws(
+    () => validateSources([{ kind: ' url ', value: 'javascript:alert(1)' }]),
+    /unsafe source URL scheme/,
+  );
+  assert.throws(
+    () => validateSources([{ kind: ' path ', value: '../notes.md' }]),
+    /unsafe source path traversal/,
+  );
 });
 
 test('safe URLs and local relative or absolute paths preserve their values', () => {

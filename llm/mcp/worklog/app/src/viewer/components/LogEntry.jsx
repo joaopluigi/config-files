@@ -82,6 +82,10 @@ function fileUrl(value, workingDirectory) {
   return `file://${path}`;
 }
 
+function normalizeSourceKind(kind) {
+  return typeof kind === 'string' ? kind.trim().toLowerCase() : '';
+}
+
 function sourceHref(source, workingDirectory) {
   if (!source || typeof source.value !== 'string') return null;
   if (source.kind === 'path') return fileUrl(source.value, workingDirectory);
@@ -99,8 +103,11 @@ function sourceHref(source, workingDirectory) {
 export function LogEntry({ entry, color, workingDirectory }) {
   const sources = (Array.isArray(entry.sources) ? entry.sources : [])
     .map((source) => {
-      const href = sourceHref(source, workingDirectory);
-      return href ? { kind: source.kind, value: source.value, href } : null;
+      const kind = normalizeSourceKind(source?.kind);
+      if (!kind || typeof source?.value !== 'string' || !source.value) return null;
+      const normalizedSource = { ...source, kind };
+      const href = sourceHref(normalizedSource, workingDirectory);
+      return href || !['path', 'url'].includes(kind) ? { kind, value: source.value, href } : null;
     })
     .filter(Boolean);
   return (
@@ -128,17 +135,23 @@ export function LogEntry({ entry, color, workingDirectory }) {
         <div className="mt-3 border-t border-slate-200 pt-3 text-sm">
           <span className="font-medium text-slate-700">Sources:</span>{' '}
           <span className="flex flex-wrap gap-x-3 gap-y-1">
-            {sources.map(({ kind, value, href }, index) => (
-              <a
-                className="break-all text-blue-700 underline"
-                href={href}
-                key={`${kind}-${value}-${index}`}
-                rel="noreferrer noopener"
-                target="_blank"
-              >
-                {value}
-              </a>
-            ))}
+            {sources.map(({ kind, value, href }, index) =>
+              href ? (
+                <a
+                  className="break-all text-blue-700 underline"
+                  href={href}
+                  key={`${kind}-${value}-${index}`}
+                  rel="noreferrer noopener"
+                  target="_blank"
+                >
+                  {value}
+                </a>
+              ) : (
+                <span className="break-all" key={`${kind}-${value}-${index}`}>
+                  {value}
+                </span>
+              ),
+            )}
           </span>
         </div>
       )}

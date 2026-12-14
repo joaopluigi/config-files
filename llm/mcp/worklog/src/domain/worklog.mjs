@@ -37,11 +37,12 @@ export function validateFreeForm(value, name) {
 export function validateSources(sources = []) {
   if (!Array.isArray(sources)) throw new Error('sources must be an array');
   return sources.map((source) => {
-    if (!source || (source.kind !== 'url' && source.kind !== 'path'))
-      throw new Error('source kind must be url or path');
+    if (!source || typeof source.kind !== 'string' || !source.kind.trim())
+      throw new Error('source kind must be a non-empty string');
+    const kind = source.kind.trim();
     if (typeof source.value !== 'string' || !source.value.trim() || /[\0\r\n]/.test(source.value))
       throw new Error('source value must be a non-empty safe string');
-    if (source.kind === 'url') {
+    if (kind === 'url') {
       let parsed;
       try {
         parsed = new URL(source.value);
@@ -50,7 +51,7 @@ export function validateSources(sources = []) {
       }
       if (!['http:', 'https:'].includes(parsed.protocol))
         throw new Error('unsafe source URL scheme');
-    } else {
+    } else if (kind === 'path') {
       const decodedValue = (() => {
         try {
           return decodeURIComponent(source.value);
@@ -62,7 +63,7 @@ export function validateSources(sources = []) {
         throw new Error('unsafe source path traversal');
     }
     return {
-      kind: source.kind,
+      kind,
       value: source.value,
     };
   });
