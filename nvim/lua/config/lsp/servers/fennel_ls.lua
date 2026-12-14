@@ -9,6 +9,7 @@ local function format_fennel(client, bufnr)
   end
 
   local root = client.config.root_dir or vim.fn.getcwd()
+
   vim.api.nvim_buf_call(bufnr, function()
     vim.cmd("update")
   end)
@@ -24,9 +25,7 @@ local function format_fennel(client, bufnr)
   }, " ")
 
   local output = vim.fn.system(command)
-  local status = vim.v.shell_error
-
-  if status ~= 0 then
+  if vim.v.shell_error ~= 0 then
     vim.notify(output, vim.log.levels.ERROR, { title = "Fennel formatter" })
     return
   end
