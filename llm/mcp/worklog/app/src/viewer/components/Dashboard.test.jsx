@@ -112,7 +112,41 @@ describe('Dashboard visual metrics', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('0%')).toBeInTheDocument();
     expect(screen.getByText('0 / 0 complete')).toBeInTheDocument();
+    expect(
+      screen.getByText('No normally closed duration samples in this view.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('No force-closed duration samples in this view.')).toBeInTheDocument();
+    expect(screen.getByText('Sample size: 0 terminal sessions')).toBeInTheDocument();
+    expect(screen.getByText('Sample size: 0 force-closed sessions')).toBeInTheDocument();
+    expect(screen.queryByText(/Average: —|Median: —/)).not.toBeInTheDocument();
     expect(screen.queryByText(/NaN|Infinity/)).not.toBeInTheDocument();
+
+    const normalDuration = screen.getByRole('heading', { name: 'Closed duration (normal)' });
+    const forceClosedDuration = screen.getByRole('heading', { name: 'Force-closed duration' });
+    expect(normalDuration.parentElement).toHaveClass('rounded', 'border', 'bg-white', 'p-4');
+    expect(forceClosedDuration.parentElement).toHaveClass('rounded', 'border', 'bg-white', 'p-4');
+  });
+
+  it('renders zero-millisecond duration samples instead of treating them as empty', () => {
+    render(
+      <Dashboard
+        {...props}
+        sessions={[
+          {
+            ...session('2026-10-01T00:00:00Z'),
+            status: 'closed',
+            complete: true,
+            completedAt: '2026-10-01T00:00:00Z',
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText('Average: 0.0 min · Median: 0.0 min')).toBeInTheDocument();
+    expect(
+      screen.queryByText('No normally closed duration samples in this view.'),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('Sample size: 1 terminal sessions')).toBeInTheDocument();
   });
 
   it('renders UTC daily bars with explicit labels, counts, and accessible values', () => {
@@ -163,6 +197,19 @@ describe('Dashboard visual metrics', () => {
     expect(screen.getByText('Path sources')).toBeInTheDocument();
     expect(screen.getByText('example.test/docs')).toBeInTheDocument();
     expect(screen.getByText('secret/worklog.txt')).toBeInTheDocument();
+    expect(screen.getByRole('meter', { name: 'review: 2' })).toBeInTheDocument();
+    expect(screen.getByRole('meter', { name: 'example.test/docs: 1' })).toHaveAttribute(
+      'title',
+      'example.test/docs',
+    );
+    expect(screen.getByRole('meter', { name: 'example.test/docs: 1' })).toHaveAttribute(
+      'tabindex',
+      '0',
+    );
+    expect(screen.getByRole('meter', { name: 'secret/worklog.txt: 1' })).toHaveAttribute(
+      'aria-label',
+      'secret/worklog.txt: 1',
+    );
     expect(screen.queryByText(/token=secret|private/)).not.toBeInTheDocument();
   });
 

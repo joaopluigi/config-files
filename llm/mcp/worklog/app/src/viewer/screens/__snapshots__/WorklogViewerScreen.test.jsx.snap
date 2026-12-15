@@ -95,13 +95,34 @@ exports[`WorklogViewerScreen > matches the open session view snapshot 1`] = `
           </div>
         </div>
       </div>
-      <button
-        class="rounded bg-red-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
-        type="button"
-      >
-        Force close
-      </button>
     </header>
+    <section
+      aria-label="Session actions"
+      class="mt-6 rounded border border-slate-200 bg-slate-50 p-4"
+    >
+      <div
+        class="flex flex-wrap items-center justify-between gap-3"
+      >
+        <div>
+          <h2
+            class="text-sm font-semibold text-slate-700"
+          >
+            Session actions
+          </h2>
+          <p
+            class="text-xs text-slate-500"
+          >
+            Force-close only when the selected session has unresolved work.
+          </p>
+        </div>
+        <button
+          class="rounded border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:border-slate-500 disabled:cursor-not-allowed disabled:opacity-50"
+          type="button"
+        >
+          Force close
+        </button>
+      </div>
+    </section>
     <div
       class="grid gap-8 md:grid-cols-[20rem_1fr]"
     >

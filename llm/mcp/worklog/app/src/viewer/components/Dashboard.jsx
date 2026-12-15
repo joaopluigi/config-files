@@ -22,7 +22,7 @@ export function Dashboard({ sessions, dateLabel, statusLabel }) {
           Some unsupported legacy records may not be represented.
         </p>
       </div>
-      <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <dl className="grid gap-4 sm:grid-cols-2">
         <LifecycleCard metrics={metrics} />
         <MetricCard
           label="Peer logs"
@@ -36,22 +36,40 @@ export function Dashboard({ sessions, dateLabel, statusLabel }) {
       </dl>
       <div className="grid gap-4 md:grid-cols-2">
         <MetricPanel title="Closed duration (normal)">
-          <p>
-            Average: {duration(durations.normal.meanMs)} · Median:{' '}
-            {duration(durations.normal.medianMs)}
-          </p>
-          <p className="text-sm text-slate-600">
-            Sample size: {durations.normal.count} terminal sessions
-          </p>
+          {durations.normal.count === 0 ? (
+            <>
+              <p>No normally closed duration samples in this view.</p>
+              <p className="text-sm text-slate-600">Sample size: 0 terminal sessions</p>
+            </>
+          ) : (
+            <>
+              <p>
+                Average: {duration(durations.normal.meanMs)} · Median:{' '}
+                {duration(durations.normal.medianMs)}
+              </p>
+              <p className="text-sm text-slate-600">
+                Sample size: {durations.normal.count} terminal sessions
+              </p>
+            </>
+          )}
         </MetricPanel>
         <MetricPanel title="Force-closed duration">
-          <p>
-            Average: {duration(durations.forceClosed.meanMs)} · Median:{' '}
-            {duration(durations.forceClosed.medianMs)}
-          </p>
-          <p className="text-sm text-slate-600">
-            Sample size: {durations.forceClosed.count} force-closed sessions
-          </p>
+          {durations.forceClosed.count === 0 ? (
+            <>
+              <p>No force-closed duration samples in this view.</p>
+              <p className="text-sm text-slate-600">Sample size: 0 force-closed sessions</p>
+            </>
+          ) : (
+            <>
+              <p>
+                Average: {duration(durations.forceClosed.meanMs)} · Median:{' '}
+                {duration(durations.forceClosed.medianMs)}
+              </p>
+              <p className="text-sm text-slate-600">
+                Sample size: {durations.forceClosed.count} force-closed sessions
+              </p>
+            </>
+          )}
         </MetricPanel>
       </div>
       <div className="grid gap-4 md:grid-cols-2">
@@ -156,24 +174,26 @@ function RankedBars({ ariaLabel, items }) {
     <ul aria-label={ariaLabel} className="space-y-2">
       {items.map((item) => (
         <li key={item.key ?? item.label} className="space-y-1">
-          <div className="flex items-center justify-between gap-3">
-            <span>
+          <div className="flex items-start justify-between gap-3">
+            <span className="min-w-0 break-words text-sm font-medium leading-5" title={item.label}>
               {item.label}
               {item.kind ? (
-                <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">
+                <span className="ml-2 inline-block rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">
                   {item.kind}
                 </span>
               ) : null}
             </span>
-            <span className="font-medium">{item.count}</span>
+            <span className="shrink-0 text-sm font-semibold">{item.count}</span>
           </div>
           <div
             aria-label={`${item.label}: ${item.count}`}
             aria-valuemax={maximum}
             aria-valuemin="0"
             aria-valuenow={item.count}
-            className="h-2 overflow-hidden rounded bg-slate-100"
+            className="h-2 overflow-hidden rounded bg-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-500"
             role="meter"
+            tabIndex={0}
+            title={item.label}
           >
             <div
               aria-hidden="true"
@@ -205,10 +225,7 @@ function LifecycleCard({ metrics }) {
   let offset = 0;
 
   return (
-    <div
-      className="rounded border border-slate-200 bg-white p-4 sm:col-span-2"
-      aria-label="Lifecycle"
-    >
+    <div className="rounded border border-slate-200 bg-white p-4" aria-label="Lifecycle">
       <dt className="text-sm text-slate-600">Lifecycle</dt>
       <dd className="mt-2 flex items-center gap-4">
         <svg

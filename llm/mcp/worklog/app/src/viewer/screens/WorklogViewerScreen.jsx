@@ -323,19 +323,32 @@ export function WorklogViewerScreen({ client, refreshInterval = 3000 }) {
             />
           </div>
         </div>
-        <button
-          type="button"
-          onClick={forceClose}
-          disabled={
-            !selected ||
-            (selected.status ?? (selected.complete ? 'closed' : 'open')) !== 'open' ||
-            forceClosing
-          }
-          className="rounded bg-red-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
-        >
-          {forceClosing ? 'Force-closing…' : 'Force close'}
-        </button>
       </header>
+      <section
+        aria-label="Session actions"
+        className="mt-6 rounded border border-slate-200 bg-slate-50 p-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-700">Session actions</h2>
+            <p className="text-xs text-slate-500">
+              Force-close only when the selected session has unresolved work.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={forceClose}
+            disabled={
+              !selected ||
+              (selected.status ?? (selected.complete ? 'closed' : 'open')) !== 'open' ||
+              forceClosing
+            }
+            className="rounded border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:border-slate-500 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {forceClosing ? 'Force-closing…' : 'Force close'}
+          </button>
+        </div>
+      </section>
       {state.loading && <p role="status">Loading…</p>}
       {state.error && <p role="alert">{state.error}</p>}
       {!state.loading && !state.error && view === 'dashboard' && (

@@ -299,6 +299,30 @@ describe('WorklogViewerScreen', () => {
     vi.useRealTimers();
   });
 
+  it('does not force-close when confirmation is cancelled', async () => {
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-09-30T12:00:00Z'));
+    const forceClose = vi.fn();
+    const client = {
+      listSessions: vi.fn().mockResolvedValue(data),
+      forceClose,
+    };
+    vi.spyOn(window, 'confirm').mockReturnValue(false);
+    render(<WorklogViewerScreen client={client} />);
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Inspect' })).toBeInTheDocument(),
+    );
+
+    await act(async () => {
+      screen.getByRole('button', { name: 'Force close' }).click();
+    });
+
+    expect(window.confirm).toHaveBeenCalled();
+    expect(forceClose).not.toHaveBeenCalled();
+    expect(screen.getByText(/Open · Started/)).toBeInTheDocument();
+    nowSpy.mockRestore();
+    vi.restoreAllMocks();
+  });
+
   it('matches the open session view snapshot', async () => {
     const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-09-30T17:25:22Z'));
     const view = render(
