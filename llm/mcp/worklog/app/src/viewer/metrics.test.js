@@ -313,9 +313,21 @@ describe('dashboard metric derivation', () => {
     expect(metrics.sources.referenceCount).toBe(4);
     expect(metrics.sources.uniqueCount).toBe(3);
     expect(metrics.sources.byType).toEqual({
-      future: { referenceCount: 1, uniqueCount: 1 },
-      path: { referenceCount: 1, uniqueCount: 1 },
-      url: { referenceCount: 2, uniqueCount: 1 },
+      future: {
+        referenceCount: 1,
+        uniqueCount: 1,
+        top: [{ key: 'future:opaque-id', kind: 'future', label: 'opaque-id', count: 1 }],
+      },
+      path: {
+        referenceCount: 1,
+        uniqueCount: 1,
+        top: [{ key: 'path:/one/two/report.md', kind: 'path', label: 'two/report.md', count: 1 }],
+      },
+      url: {
+        referenceCount: 2,
+        uniqueCount: 1,
+        top: [{ key: 'url:https://example.com/a', kind: 'url', label: 'example.com/a', count: 2 }],
+      },
     });
     expect(metrics.sources.top).toEqual([
       { key: 'url:https://example.com/a', kind: 'url', label: 'example.com/a', count: 2 },
@@ -347,6 +359,50 @@ describe('dashboard metric derivation', () => {
     });
     expect(normalizeSource({ kind: 'url', value: 'javascript:alert(1)' })).toBeNull();
     expect(normalizeSource({ kind: 'path', value: '/' })).toBeNull();
+  });
+
+  it('normalizes padded uppercase kinds and ranks each kind independently with a key tiebreak', () => {
+    const urlSources = Array.from({ length: 9 }, (_, index) => ({
+      kind: ' URL ',
+      value: `https://example.com/${String.fromCharCode(97 + index)}`,
+    }));
+    const pathSources = [
+      { kind: ' PATH ', value: '/same/label/a' },
+      { kind: ' path ', value: '/same/label/b' },
+    ];
+    const unknownSources = [
+      { kind: ' Future ', value: 'z' },
+      { kind: 'future', value: 'a' },
+    ];
+    const metrics = deriveDashboardMetrics([
+      { entries: [{ sources: [...urlSources, ...pathSources, ...unknownSources] }] },
+    ]);
+    expect(metrics.sources.byType.url.top).toHaveLength(8);
+    expect(metrics.sources.byType.path.top.map(({ key }) => key)).toEqual([
+      'path:/same/label/a',
+      'path:/same/label/b',
+    ]);
+    expect(metrics.sources.byType.future.top.map(({ key }) => key)).toEqual([
+      'future:a',
+      'future:z',
+    ]);
+    expect(metrics.sources.top[0].kind).toBe('future');
+    expect(normalizeSource({ kind: ' URL ', value: '  HTTPS://EXAMPLE.COM/a  ' })).toEqual({
+      key: 'url:https://example.com/a',
+      label: 'example.com/a',
+      kind: 'url',
+    });
+  });
+
+  it('keeps equal-label source ordering deterministic under reversed input', () => {
+    const sources = [
+      { kind: 'path', value: '/one/same' },
+      { kind: 'path', value: '/two/same' },
+    ];
+    const derive = (values) => deriveDashboardMetrics([{ entries: [{ sources: values }] }]);
+    expect(derive(sources).sources.byType.path.top).toEqual(
+      derive([...sources].reverse()).sources.byType.path.top,
+    );
   });
 
   it('ignores null and scalar session records while preserving valid object metrics', () => {

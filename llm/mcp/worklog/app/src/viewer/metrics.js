@@ -113,7 +113,7 @@ function allEntries(session) {
 export function normalizeSource(source) {
   if (!source || typeof source.value !== 'string' || typeof source.kind !== 'string') return null;
   const value = source.value.trim();
-  const kind = source.kind.trim();
+  const kind = source.kind.trim().toLowerCase();
   if (!value || !kind) return null;
   if (kind === 'url') {
     try {
@@ -229,9 +229,12 @@ export function deriveDashboardMetrics(input) {
       }
     : { sessionCount: 0, total: 0, mean: null };
 
-  const topSources = [...sources.values()]
-    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+  const sourceSort = (a, b) =>
+    b.count - a.count || a.label.localeCompare(b.label) || a.key.localeCompare(b.key);
+  const allSources = [...sources.values()]
+    .sort(sourceSort)
     .map(({ key, kind, label, count }) => ({ key, kind, label, count }));
+  const topSources = allSources.slice(0, 8);
   const actorOwnership = [...actorCounts.values()]
     .map(({ durationTotalMs, durationSampleCount, ...row }) => ({
       ...row,
@@ -241,15 +244,16 @@ export function deriveDashboardMetrics(input) {
     }))
     .sort((a, b) => b.total - a.total || a.actor.localeCompare(b.actor));
   const byType = Object.fromEntries(
-    [...new Set(topSources.map((source) => source.kind))]
+    [...new Set(allSources.map((source) => source.kind))]
       .sort((a, b) => a.localeCompare(b))
       .map((kind) => {
-        const typed = topSources.filter((source) => source.kind === kind);
+        const typed = allSources.filter((source) => source.kind === kind).sort(sourceSort);
         return [
           kind,
           {
             referenceCount: typed.reduce((sum, source) => sum + source.count, 0),
             uniqueCount: typed.length,
+            top: typed.slice(0, 8),
           },
         ];
       }),
@@ -267,8 +271,8 @@ export function deriveDashboardMetrics(input) {
     actorOwnership,
     tagFrequencies,
     sources: {
-      referenceCount: topSources.reduce((sum, source) => sum + source.count, 0),
-      uniqueCount: topSources.length,
+      referenceCount: allSources.reduce((sum, source) => sum + source.count, 0),
+      uniqueCount: allSources.length,
       byType,
       top: topSources,
     },

@@ -39,13 +39,14 @@ export function validateSources(sources = []) {
   return sources.map((source) => {
     if (!source || typeof source.kind !== 'string' || !source.kind.trim())
       throw new Error('source kind must be a non-empty string');
-    const kind = source.kind.trim();
+    const kind = source.kind.trim().toLowerCase();
     if (typeof source.value !== 'string' || !source.value.trim() || /[\0\r\n]/.test(source.value))
       throw new Error('source value must be a non-empty safe string');
+    const normalizedValue = source.value.trim();
     if (kind === 'url') {
       let parsed;
       try {
-        parsed = new URL(source.value);
+        parsed = new URL(normalizedValue);
       } catch {
         throw new Error('invalid source URL');
       }
@@ -54,12 +55,12 @@ export function validateSources(sources = []) {
     } else if (kind === 'path') {
       const decodedValue = (() => {
         try {
-          return decodeURIComponent(source.value);
+          return decodeURIComponent(normalizedValue);
         } catch {
-          return source.value;
+          return normalizedValue;
         }
       })();
-      if ([source.value, decodedValue].some((value) => value.split(/[\\/]+/).includes('..')))
+      if ([normalizedValue, decodedValue].some((value) => value.split(/[\\/]+/).includes('..')))
         throw new Error('unsafe source path traversal');
     }
     return {

@@ -159,12 +159,14 @@ describe('Dashboard visual metrics', () => {
 
     expect(screen.getByRole('list', { name: 'Top entry tags' })).toBeInTheDocument();
     expect(screen.getByText('review')).toBeInTheDocument();
-    expect(screen.getByText('url: example.test/docs')).toBeInTheDocument();
-    expect(screen.getByText('path: secret/worklog.txt')).toBeInTheDocument();
+    expect(screen.getByText('URL sources')).toBeInTheDocument();
+    expect(screen.getByText('Path sources')).toBeInTheDocument();
+    expect(screen.getByText('example.test/docs')).toBeInTheDocument();
+    expect(screen.getByText('secret/worklog.txt')).toBeInTheDocument();
     expect(screen.queryByText(/token=secret|private/)).not.toBeInTheDocument();
   });
 
-  it('renders dynamic source reference rows for URL, Path, and future kinds', () => {
+  it('renders separate ranked sections for URL, Path, and future kinds', () => {
     render(
       <Dashboard
         {...props}
@@ -181,10 +183,13 @@ describe('Dashboard visual metrics', () => {
       />,
     );
 
-    const rows = screen.getByRole('list', { name: 'Source references by type' });
-    expect(rows).toHaveTextContent('URL 2 references');
-    expect(rows).toHaveTextContent('Path 1 references');
-    expect(rows).toHaveTextContent('Future 1 references');
+    expect(screen.getByRole('heading', { name: 'URL sources' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Path sources' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Future sources' })).toBeInTheDocument();
+    expect(screen.getByText('example.test/a')).toBeInTheDocument();
+    expect(screen.getByText('tmp/report.md')).toBeInTheDocument();
+    expect(screen.getByText('opaque-id')).toBeInTheDocument();
+    expect(screen.getByText('References: 2 · Unique: 1')).toBeInTheDocument();
   });
 
   it('renders an accessible actor ownership table in deterministic order', () => {
@@ -241,7 +246,8 @@ describe('Dashboard visual metrics', () => {
     const { rerender } = render(<Dashboard {...props} sessions={[]} />);
     expect(screen.getByText('No valid createdAt values in visible sessions.')).toBeInTheDocument();
     expect(screen.getByText('No tags in visible sessions.')).toBeInTheDocument();
-    expect(screen.getByText('No structured sources in visible sessions.')).toBeInTheDocument();
+    expect(screen.getByText('No Path sources in visible sessions.')).toBeInTheDocument();
+    expect(screen.getByText('No URL sources in visible sessions.')).toBeInTheDocument();
 
     rerender(
       <Dashboard

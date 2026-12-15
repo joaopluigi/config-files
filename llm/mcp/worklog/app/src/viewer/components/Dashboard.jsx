@@ -71,28 +71,16 @@ export function Dashboard({ sessions, dateLabel, statusLabel }) {
           <p>
             References: {metrics.sources.referenceCount} · Unique: {metrics.sources.uniqueCount}
           </p>
-          {Object.entries(metrics.sources.byType).length ? (
-            <ul aria-label="Source references by type">
-              {Object.entries(metrics.sources.byType).map(([kind, summary]) => (
-                <li key={kind}>
-                  {formatSourceKind(kind)} {summary.referenceCount} references
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          {metrics.sources.top.length ? (
-            <RankedBars
-              ariaLabel="Structured sources"
-              items={metrics.sources.top.slice(0, 8).map((source) => ({
-                key: source.key,
-                label: `${source.kind}: ${source.label}`,
-                count: source.count,
-              }))}
-            />
-          ) : (
-            <p>No structured sources in visible sessions.</p>
-          )}
         </MetricPanel>
+      </div>
+      <div className="grid gap-4 md:grid-cols-2">
+        <SourcePanel kind="path" summary={metrics.sources.byType.path} />
+        <SourcePanel kind="url" summary={metrics.sources.byType.url} />
+        {Object.entries(metrics.sources.byType)
+          .filter(([kind]) => kind !== 'path' && kind !== 'url')
+          .map(([kind, summary]) => (
+            <SourcePanel key={kind} kind={kind} summary={summary} />
+          ))}
       </div>
       <MetricPanel title="Actor ownership">
         {metrics.actorOwnership.length ? (
@@ -144,6 +132,29 @@ export function Dashboard({ sessions, dateLabel, statusLabel }) {
         )}
       </MetricPanel>
     </section>
+  );
+}
+
+function SourcePanel({ kind, summary }) {
+  const label = formatSourceKind(kind);
+  return (
+    <MetricPanel title={`${label} sources`}>
+      <p>
+        References: {summary?.referenceCount ?? 0} · Unique: {summary?.uniqueCount ?? 0}
+      </p>
+      {summary?.top?.length ? (
+        <RankedBars
+          ariaLabel={`${label} sources`}
+          items={summary.top.map((source) => ({
+            key: source.key,
+            label: source.label,
+            count: source.count,
+          }))}
+        />
+      ) : (
+        <p>No {label} sources in visible sessions.</p>
+      )}
+    </MetricPanel>
   );
 }
 
