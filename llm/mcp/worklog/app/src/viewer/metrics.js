@@ -235,6 +235,9 @@ export function deriveDashboardMetrics(input) {
     .sort(sourceSort)
     .map(({ key, kind, label, count }) => ({ key, kind, label, count }));
   const topSources = allSources.slice(0, 8);
+  const otherTopSources = allSources
+    .filter((source) => source.kind !== 'path' && source.kind !== 'url')
+    .slice(0, 8);
   const actorOwnership = [...actorCounts.values()]
     .map(({ durationTotalMs, durationSampleCount, ...row }) => ({
       ...row,
@@ -275,6 +278,7 @@ export function deriveDashboardMetrics(input) {
       uniqueCount: allSources.length,
       byType,
       top: topSources,
+      other: { top: otherTopSources },
     },
     dailyVolume: Object.fromEntries(
       Object.entries(dailyVolume).sort(([a], [b]) => a.localeCompare(b)),

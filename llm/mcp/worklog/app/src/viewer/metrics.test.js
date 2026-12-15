@@ -394,6 +394,52 @@ describe('dashboard metric derivation', () => {
     });
   });
 
+  it('ranks Other sources across kinds using canonical keys and preserves kind identity', () => {
+    const sources = [
+      { kind: 'zeta', value: 'same' },
+      { kind: 'alpha', value: 'same' },
+      { kind: 'beta', value: 'same' },
+      { kind: 'gamma', value: 'popular' },
+      { kind: 'path', value: '/ignored/path' },
+      { kind: 'url', value: 'https://example.com/ignored' },
+      { kind: 'delta', value: 'same' },
+      { kind: 'epsilon', value: 'same' },
+      { kind: 'theta', value: 'same' },
+      { kind: 'iota', value: 'same' },
+      { kind: 'kappa', value: 'same' },
+      { kind: 'lambda', value: 'same' },
+    ];
+    const metrics = deriveDashboardMetrics([
+      { entries: [{ sources }] },
+      { entries: [{ sources: [{ kind: 'gamma', value: 'popular' }] }] },
+    ]);
+
+    expect(metrics.sources.other.top).toEqual([
+      { key: 'gamma:popular', kind: 'gamma', label: 'popular', count: 2 },
+      { key: 'alpha:same', kind: 'alpha', label: 'same', count: 1 },
+      { key: 'beta:same', kind: 'beta', label: 'same', count: 1 },
+      { key: 'delta:same', kind: 'delta', label: 'same', count: 1 },
+      { key: 'epsilon:same', kind: 'epsilon', label: 'same', count: 1 },
+      { key: 'iota:same', kind: 'iota', label: 'same', count: 1 },
+      { key: 'kappa:same', kind: 'kappa', label: 'same', count: 1 },
+      { key: 'lambda:same', kind: 'lambda', label: 'same', count: 1 },
+    ]);
+    expect(metrics.sources.other.top).not.toContainEqual(expect.objectContaining({ kind: 'path' }));
+    expect(metrics.sources.other.top).not.toContainEqual(expect.objectContaining({ kind: 'url' }));
+  });
+
+  it('returns no Other rows when all sources are paths or URLs', () => {
+    const metrics = deriveDashboardMetrics([
+      {
+        entries: [
+          entry('find', [{ kind: 'path', value: '/one/path' }]),
+          entry('find', [{ kind: 'url', value: 'https://example.com/path' }]),
+        ],
+      },
+    ]);
+    expect(metrics.sources.other).toEqual({ top: [] });
+  });
+
   it('keeps equal-label source ordering deterministic under reversed input', () => {
     const sources = [
       { kind: 'path', value: '/one/same' },
@@ -467,6 +513,7 @@ describe('dashboard metric derivation', () => {
         uniqueCount: 0,
         byType: {},
         top: [],
+        other: { top: [] },
       },
       dailyVolume: {},
     });

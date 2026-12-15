@@ -166,7 +166,7 @@ describe('Dashboard visual metrics', () => {
     expect(screen.queryByText(/token=secret|private/)).not.toBeInTheDocument();
   });
 
-  it('renders separate ranked sections for URL, Path, and future kinds', () => {
+  it('combines mixed Path, URL, and Other sources with kind badges and top-eight ranking', () => {
     render(
       <Dashboard
         {...props}
@@ -174,22 +174,39 @@ describe('Dashboard visual metrics', () => {
           {
             entries: [
               { sources: [{ kind: 'url', value: 'https://example.test/a' }] },
-              { sources: [{ kind: 'url', value: 'https://example.test/a?duplicate=1' }] },
               { sources: [{ kind: 'path', value: '/tmp/report.md' }] },
               { sources: [{ kind: 'future', value: 'opaque-id' }] },
+              { sources: [{ kind: 'ticket', value: 'INC-1' }] },
             ],
           },
         ]}
       />,
     );
 
+    expect(screen.getByRole('heading', { name: 'Sources' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'URL sources' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Path sources' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Future sources' })).toBeInTheDocument();
-    expect(screen.getByText('example.test/a')).toBeInTheDocument();
-    expect(screen.getByText('tmp/report.md')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Other sources' })).toBeInTheDocument();
     expect(screen.getByText('opaque-id')).toBeInTheDocument();
-    expect(screen.getByText('References: 2 · Unique: 1')).toBeInTheDocument();
+    expect(screen.getByText('Future')).toBeInTheDocument();
+    expect(screen.getByText('INC-1')).toBeInTheDocument();
+    expect(screen.getByText('Ticket')).toBeInTheDocument();
+    expect(screen.queryByText(/References:|Unique:/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Future sources' })).not.toBeInTheDocument();
+  });
+
+  it('limits combined Other sources to the deterministic top eight and hides it when absent', () => {
+    const otherEntries = Array.from({ length: 9 }, (_, index) => ({
+      sources: [{ kind: index % 2 ? 'ticket' : 'future', value: `item-${index}` }],
+    }));
+    const { rerender } = render(<Dashboard {...props} sessions={[{ entries: otherEntries }]} />);
+
+    expect(screen.getByRole('heading', { name: 'Other sources' })).toBeInTheDocument();
+    expect(screen.getAllByRole('meter', { name: /item-/ })).toHaveLength(8);
+    expect(screen.queryByText('item-8')).not.toBeInTheDocument();
+
+    rerender(<Dashboard {...props} sessions={[session('2026-10-01T00:00:00Z')]} />);
+    expect(screen.queryByRole('heading', { name: 'Other sources' })).not.toBeInTheDocument();
   });
 
   it('renders an accessible actor ownership table in deterministic order', () => {

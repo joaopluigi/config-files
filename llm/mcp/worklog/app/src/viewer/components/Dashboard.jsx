@@ -67,20 +67,14 @@ export function Dashboard({ sessions, dateLabel, statusLabel }) {
             <p>No tags in visible sessions.</p>
           )}
         </MetricPanel>
-        <MetricPanel title="Structured sources">
-          <p>
-            References: {metrics.sources.referenceCount} · Unique: {metrics.sources.uniqueCount}
-          </p>
-        </MetricPanel>
       </div>
+      <h2 className="text-xl font-semibold">Sources</h2>
       <div className="grid gap-4 md:grid-cols-2">
         <SourcePanel kind="path" summary={metrics.sources.byType.path} />
         <SourcePanel kind="url" summary={metrics.sources.byType.url} />
-        {Object.entries(metrics.sources.byType)
-          .filter(([kind]) => kind !== 'path' && kind !== 'url')
-          .map(([kind, summary]) => (
-            <SourcePanel key={kind} kind={kind} summary={summary} />
-          ))}
+        {metrics.sources.other?.top?.length ? (
+          <SourcePanel kind="other" summary={{ top: metrics.sources.other.top }} showKind />
+        ) : null}
       </div>
       <MetricPanel title="Actor ownership">
         {metrics.actorOwnership.length ? (
@@ -135,24 +129,22 @@ export function Dashboard({ sessions, dateLabel, statusLabel }) {
   );
 }
 
-function SourcePanel({ kind, summary }) {
-  const label = formatSourceKind(kind);
+function SourcePanel({ kind, summary, showKind = false }) {
+  const label = kind === 'other' ? 'Other sources' : `${formatSourceKind(kind)} sources`;
   return (
-    <MetricPanel title={`${label} sources`}>
-      <p>
-        References: {summary?.referenceCount ?? 0} · Unique: {summary?.uniqueCount ?? 0}
-      </p>
+    <MetricPanel title={label}>
       {summary?.top?.length ? (
         <RankedBars
-          ariaLabel={`${label} sources`}
+          ariaLabel={label}
           items={summary.top.map((source) => ({
             key: source.key,
             label: source.label,
             count: source.count,
+            kind: showKind ? formatSourceKind(source.kind) : undefined,
           }))}
         />
       ) : (
-        <p>No {label} sources in visible sessions.</p>
+        <p>No {formatSourceKind(kind)} sources in visible sessions.</p>
       )}
     </MetricPanel>
   );
@@ -165,7 +157,14 @@ function RankedBars({ ariaLabel, items }) {
       {items.map((item) => (
         <li key={item.key ?? item.label} className="space-y-1">
           <div className="flex items-center justify-between gap-3">
-            <span>{item.label}</span>
+            <span>
+              {item.label}
+              {item.kind ? (
+                <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">
+                  {item.kind}
+                </span>
+              ) : null}
+            </span>
             <span className="font-medium">{item.count}</span>
           </div>
           <div
