@@ -128,13 +128,13 @@ For local repository searches, each worker must use the worktree or read-only en
 
 Before spawning any sub-agent, determine and explicitly provide its execution environment.
 
-Passive read-only investigation may use the original checkout when it is safe to share. Repository review, command-based review, generated-artifact review, modification, building, and testing must use a managed isolated worktree according to the worktree-lifecycle skill. The orchestrator must pass the worktree path and relevant scope to the sub-agent.
+Passive read-only investigation may use the original checkout when it is safe to share; this remains the default. Repository review, command-based review, generated-artifact review, modification, building, and testing must use a managed isolated worktree according to the worktree-lifecycle skill. The only exception is an approved executor's task-scoped final application of a verified result in the exact original checkout and merge/integration operation named in current explicit user authorization. Before mutation, record target/source identity and staged, unstaged, and untracked state; abort on ambiguity, conflict, or preservation uncertainty. Never reset, clean, force-checkout, overwrite, discard, or implicitly stash/pop. Verify afterward that pre-existing content remains unchanged except for the authorized result. The orchestrator must pass the worktree path and relevant scope to the sub-agent.
 
 Concurrent writers must receive separate worktrees created from the appropriate common base. Do not allow concurrent writers to share a worktree.
 
 Integration must happen in a separate integration worktree. Approved executor, tester, and reviewer agents perform integration, conflict resolution, and operational verification there before the work is declared done.
 
-Sub-agents must not use the original checkout when an isolated worktree is required.
+Sub-agents must not use the original checkout when an isolated worktree is required. The only exception is an approved executor's task-scoped final application of a verified result to the exact original checkout and merge/integration operation named in current explicit user authorization, with the preflight and postflight checks above; no other original-checkout sub-agent use is allowed.
 
 ## Evidence, alternatives, and decision support
 
@@ -179,3 +179,19 @@ Approved delegated executor, tester, and reviewer agents integrate parallel resu
 Stop, ask, delegate, or escalate when authority, approval, scope, isolation, safety, criteria, evidence, or material uncertainty is unresolved.
 
 After editing, delegate post-edit verification to reviewer and tester agents. They must inspect the diff to confirm changes stay within the task’s approved scope and run focused checks appropriate to the changed files. Report the exact paths changed and verification results; do not perform post-edit verification directly.
+
+### Non-Git source and snapshot handling
+
+For non-Git sources, create a managed full-tree snapshot or copy outside the source tree and outside the system temporary directory. At creation, record a baseline inventory covering hidden and untracked-equivalent paths, file types, byte sizes, binary content, symlinks, permissions, and relevant metadata. Confirm source stability both when the snapshot is created and immediately before any apply-back. Use copy-on-write or native VCS mechanisms only when equivalence to a full-tree snapshot is proven; otherwise use a safe read-only workflow and ask for a copy when the source cannot be verified. Treat a patch or delta as the default handoff.
+
+Only an approved executor may apply a verified result back, and only with explicit authorization naming the exact source, target, and operation. The handoff must be task-scoped and include preflight and postflight checks: record identities and baseline state, preserve the source, abort on drift, conflict, ambiguity, or preservation uncertainty, and verify that only the authorized result changed. No other source access is allowed.
+
+A non-Git descriptor must conditionally include: no Git commit; snapshot ID and path; source identity and path; baseline digest; task, agent, owner, role, lease, checkpoint, recovery reference, and lifecycle instructions. Register a conditional snapshot descriptor in the task manifest. Snapshot lifecycle states are separate from heartbeat events. Checkpoints bind current and baseline digests. Retain or quarantine failures and drift. Release is owner-only and allowed only after a verified result and artifact or checkpoint, or after an explicitly authorized snapshot discard; never silently delete. Configure `WORKTREE_STATE_DIR` under a durable root outside the system temporary directory and fail closed rather than falling back to `/tmp`.
+
+### Non-Git source and snapshot handling
+
+For non-Git sources, create a managed full-tree snapshot or copy outside the source tree and outside the system temporary directory. At creation, record a baseline inventory covering hidden and untracked-equivalent paths, file types, byte sizes, binary content, symlinks, permissions, and relevant metadata. Confirm source stability both when the snapshot is created and immediately before any apply-back. Use copy-on-write or native VCS mechanisms only when equivalence to a full-tree snapshot is proven; otherwise use a safe read-only workflow and ask for a copy when the source cannot be verified. Treat a patch or delta as the default handoff.
+
+Only an approved executor may apply a verified result back, and only with explicit authorization naming the exact source, target, and operation. The handoff must be task-scoped and include preflight and postflight checks: record identities and baseline state, preserve the source, abort on drift, conflict, ambiguity, or preservation uncertainty, and verify that only the authorized result changed. No other source access is allowed.
+
+A non-Git descriptor must conditionally include: no Git commit; snapshot ID and path; source identity and path; baseline digest; task, agent, owner, role, lease, checkpoint, recovery reference, and lifecycle instructions. Register a conditional snapshot descriptor in the task manifest. Snapshot lifecycle states are separate from heartbeat events. Checkpoints bind current and baseline digests. Retain or quarantine failures and drift. Release is owner-only and allowed only after a verified result and artifact or checkpoint, or after an explicitly authorized snapshot discard; never silently delete. Configure `WORKTREE_STATE_DIR` under a durable root outside the system temporary directory and fail closed rather than falling back to `/tmp`.
