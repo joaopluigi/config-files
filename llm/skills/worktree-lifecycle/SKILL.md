@@ -30,7 +30,7 @@ For non-Git sources, create a managed full-tree snapshot or copy outside the sou
 
 Apply-back is separately authorized and must name the exact source, exact target, and exact operation. Preflight must confirm identity, baseline, stability, and no conflict; use no destructive operation. Postflight must verify the exact authorized delta and preservation of all other content.
 
-A non-Git descriptor has no Git commit. It includes snapshot and source identity/path, baseline digest, task, agent, owner, role, lease, checkpoint, recovery reference, lifecycle state, and task-manifest registration. Snapshot lifecycle states are created, verified, handed off, applied, quarantined, released, or failed. Checkpoints bind current and baseline digests. Retain or quarantine failures and drift. Release is owner-only after verified result and artifact/checkpoint, or explicit authorized discard; never silently delete. Configure `WORKTREE_STATE_DIR` under a durable root outside the system temporary directory and fail closed rather than falling back to `/tmp`.
+A non-Git descriptor has no Git commit. It includes snapshot and source identity/path, baseline digest, task, agent, owner, role, lease, checkpoint, recovery reference, lifecycle state, and task-manifest registration. Snapshot lifecycle states are created, verified, handed off, applied, quarantined, released, or failed. Checkpoints bind current and baseline digests. Retain or quarantine failures and drift. Release is owner-only after verified result and artifact/checkpoint, or explicit authorized discard; never silently delete.
 
 ## Non-Git sources and snapshots
 
