@@ -256,8 +256,15 @@ export function WorklogViewerScreen({ client, refreshInterval = 3000 }) {
     details[state.selectedId] ??
     visibleSessions.find((session) => session.orchestrationId === state.selectedId);
   const selected = forceClosedProjection(selectedBase, forceClosedSessions[state.selectedId]);
+  const forceCloseCapability =
+    state.data.capabilities?.forceClose ??
+    state.data.capabilities?.force_close ??
+    client.capabilities?.forceClose ??
+    client.capabilities?.force_close;
+  const selectedStatus = selected?.status ?? (selected?.complete ? 'closed' : 'open');
+  const canForceClose = Boolean(selected && selectedStatus === 'open' && forceCloseCapability);
   const forceClose = async () => {
-    if (!selected || typeof client.forceClose !== 'function') return;
+    if (!canForceClose || typeof client.forceClose !== 'function') return;
     if (!window.confirm('Force-close this worklog? Unresolved work will remain visible.')) return;
     setForceClosing(true);
     try {
@@ -324,31 +331,29 @@ export function WorklogViewerScreen({ client, refreshInterval = 3000 }) {
           </div>
         </div>
       </header>
-      <section
-        aria-label="Session actions"
-        className="mt-6 rounded border border-slate-200 bg-slate-50 p-4"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-sm font-semibold text-slate-700">Session actions</h2>
-            <p className="text-xs text-slate-500">
-              Force-close only when the selected session has unresolved work.
-            </p>
+      {canForceClose && (
+        <section
+          aria-label="Session actions"
+          className="mt-6 rounded border border-slate-200 bg-slate-50 p-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-700">Session actions</h2>
+              <p className="text-xs text-slate-500">
+                Force-close only when the selected session has unresolved work.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={forceClose}
+              disabled={forceClosing}
+              className="rounded border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:border-slate-500 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {forceClosing ? 'Force-closing…' : 'Force close'}
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={forceClose}
-            disabled={
-              !selected ||
-              (selected.status ?? (selected.complete ? 'closed' : 'open')) !== 'open' ||
-              forceClosing
-            }
-            className="rounded border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:border-slate-500 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {forceClosing ? 'Force-closing…' : 'Force close'}
-          </button>
-        </div>
-      </section>
+        </section>
+      )}
       {state.loading && <p role="status">Loading…</p>}
       {state.error && <p role="alert">{state.error}</p>}
       {!state.loading && !state.error && view === 'dashboard' && (

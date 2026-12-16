@@ -256,7 +256,7 @@ describe('Dashboard visual metrics', () => {
     expect(screen.queryByRole('heading', { name: 'Other sources' })).not.toBeInTheDocument();
   });
 
-  it('renders an accessible actor ownership table in deterministic order', () => {
+  it('renders a ranked accessible actor ownership list with totals and meters', () => {
     render(
       <Dashboard
         {...props}
@@ -267,19 +267,37 @@ describe('Dashboard visual metrics', () => {
       />,
     );
 
-    const table = screen.getByRole('table', { name: 'Actor ownership' });
-    expect(screen.getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
-      'Actor',
-      'Total',
-      'Average duration',
+    const list = screen.getByRole('list', { name: 'Actor ownership' });
+    expect(list).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Actor ownership' })).not.toBeInTheDocument();
+    expect(screen.getByText('Actor')).toBeInTheDocument();
+    expect(screen.getByText('Total')).toBeInTheDocument();
+    expect(screen.getByText('Average duration')).toBeInTheDocument();
+    expect([...list.querySelectorAll(':scope > li')].map((row) => row.textContent)).toEqual([
+      'alpha3Average duration: —',
+      'beta2Average duration: —',
     ]);
-    expect(table).not.toHaveTextContent('Main worklogs');
-    expect(table).not.toHaveTextContent('Peer worklogs');
-    const rows = screen.getAllByRole('row');
-    expect(rows.slice(1).map((row) => row.textContent)).toEqual(['alpha3—', 'beta2—']);
+    expect(screen.getByRole('meter', { name: 'alpha total: 3' })).toHaveAttribute(
+      'aria-valuenow',
+      '3',
+    );
+    expect(screen.getByRole('meter', { name: 'alpha total: 3' })).toHaveAttribute(
+      'aria-valuemax',
+      '3',
+    );
+    expect(screen.getByRole('meter', { name: 'beta total: 2' })).toHaveAttribute(
+      'aria-valuenow',
+      '2',
+    );
+    expect(screen.getByRole('meter', { name: 'beta total: 2' })).toHaveAttribute(
+      'aria-valuemax',
+      '3',
+    );
+    expect(list).not.toHaveTextContent('Main worklogs');
+    expect(list).not.toHaveTextContent('Peer worklogs');
   });
 
-  it('renders completed actor average duration and an empty value when unsampled', () => {
+  it('renders completed actor numeric average duration and an empty value when unsampled', () => {
     render(
       <Dashboard
         {...props}
@@ -296,14 +314,17 @@ describe('Dashboard visual metrics', () => {
       />,
     );
 
-    const table = screen.getByRole('table', { name: 'Actor ownership' });
-    expect(table).toHaveTextContent('alpha12.0 min');
-    expect(table).toHaveTextContent('beta1—');
+    const list = screen.getByRole('list', { name: 'Actor ownership' });
+    expect(list).toHaveTextContent('alpha');
+    expect(list).toHaveTextContent('2.0 min');
+    expect(list).toHaveTextContent('beta');
+    expect(list).toHaveTextContent('Average duration: —');
   });
 
-  it('renders an actor ownership empty state', () => {
+  it('renders an actor ownership zero state', () => {
     render(<Dashboard {...props} sessions={[]} />);
     expect(screen.getByText('No actors in visible sessions.')).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Actor ownership' })).not.toBeInTheDocument();
   });
 
   it('keeps empty and single/equal-value cases safe', () => {
@@ -322,7 +343,7 @@ describe('Dashboard visual metrics', () => {
         ]}
       />,
     );
-    expect(screen.getAllByRole('meter')).toHaveLength(3);
+    expect(screen.getAllByRole('meter')).toHaveLength(4);
     expect(screen.getAllByRole('meter')[0]).toHaveAttribute('aria-valuemax', '2');
   });
 });

@@ -232,6 +232,43 @@ describe('WorklogViewerScreen', () => {
     nowSpy.mockRestore();
   });
 
+  it('hides session actions when no session is selected', async () => {
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-09-30T12:00:00Z'));
+    render(
+      <WorklogViewerScreen
+        client={{
+          capabilities: { forceClose: true },
+          listSessions: vi.fn().mockResolvedValue(data),
+        }}
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Inspect' })).toBeInTheDocument(),
+    );
+    await chooseOption('Status', 'Closed');
+    expect(screen.getByText('Select a session.')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Session actions' })).not.toBeInTheDocument();
+    nowSpy.mockRestore();
+  });
+
+  it('hides session actions for a non-open selected session', async () => {
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-09-30T12:00:00Z'));
+    const closed = { ...data.sessions[0], status: 'closed', complete: true, goal: 'Closed' };
+    render(
+      <WorklogViewerScreen
+        client={{
+          capabilities: { forceClose: true },
+          listSessions: vi.fn().mockResolvedValue({ sessions: [closed] }),
+        }}
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Closed' })).toBeInTheDocument(),
+    );
+    expect(screen.queryByRole('region', { name: 'Session actions' })).not.toBeInTheDocument();
+    nowSpy.mockRestore();
+  });
+
   it('loads and renders a session', async () => {
     const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-09-30T17:00:00Z'));
     render(<WorklogViewerScreen client={{ listSessions: vi.fn().mockResolvedValue(data) }} />);
@@ -269,6 +306,7 @@ describe('WorklogViewerScreen', () => {
     vi.setSystemTime(new Date('2026-09-30T12:10:00.000Z'));
     const forceClosedAt = '2026-09-30T12:10:00.000Z';
     const client = {
+      capabilities: { forceClose: true },
       listSessions: vi.fn().mockResolvedValue(data),
       getSession: vi.fn().mockResolvedValue(data.sessions[0]),
       forceClose: vi.fn().mockResolvedValue({
@@ -290,7 +328,7 @@ describe('WorklogViewerScreen', () => {
 
     expect(screen.getByText(/Force-closed · Started/)).toBeInTheDocument();
     expect(screen.getByText(/Duration 2h 10m 0s/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Force close' })).toBeDisabled();
+    expect(screen.queryByRole('region', { name: 'Session actions' })).not.toBeInTheDocument();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2000);
     });
@@ -303,6 +341,7 @@ describe('WorklogViewerScreen', () => {
     const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-09-30T12:00:00Z'));
     const forceClose = vi.fn();
     const client = {
+      capabilities: { forceClose: true },
       listSessions: vi.fn().mockResolvedValue(data),
       forceClose,
     };

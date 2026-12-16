@@ -22,11 +22,11 @@ export function Dashboard({ sessions, dateLabel, statusLabel }) {
           Some unsupported legacy records may not be represented.
         </p>
       </div>
-      <dl className="grid gap-4 sm:grid-cols-2">
+      <dl className="grid items-stretch gap-4 sm:grid-cols-2">
         <LifecycleCard metrics={metrics} />
         <MetricCard
           label="Peer logs"
-          value={`${metrics.peerLogs.total} total`}
+          value={`${metrics.peerLogs.total}`}
           detail={
             metrics.peerLogs.mean == null
               ? 'No peer-log samples'
@@ -91,40 +91,53 @@ export function Dashboard({ sessions, dateLabel, statusLabel }) {
         <SourcePanel kind="path" summary={metrics.sources.byType.path} />
         <SourcePanel kind="url" summary={metrics.sources.byType.url} />
         {metrics.sources.other?.top?.length ? (
-          <SourcePanel kind="other" summary={{ top: metrics.sources.other.top }} showKind />
+          <div className="md:col-span-2">
+            <SourcePanel kind="other" summary={{ top: metrics.sources.other.top }} showKind />
+          </div>
         ) : null}
       </div>
       <MetricPanel title="Actor ownership">
         {metrics.actorOwnership.length ? (
-          <table className="w-full text-left" aria-label="Actor ownership">
-            <caption className="sr-only">
-              Actor ownership by combined main and peer worklogs
-            </caption>
-            <thead>
-              <tr>
-                <th className="pr-4 font-semibold" scope="col">
-                  Actor
-                </th>
-                <th className="font-semibold" scope="col">
-                  Total
-                </th>
-                <th className="font-semibold" scope="col">
-                  Average duration
-                </th>
-              </tr>
-            </thead>
-            <tbody>
+          <>
+            <div className="sr-only sm:not-sr-only sm:grid sm:grid-cols-[minmax(8rem,1fr)_minmax(10rem,2fr)_auto] sm:gap-4 sm:text-xs sm:font-semibold sm:text-slate-600">
+              <span>Actor</span>
+              <span>Total</span>
+              <span>Average duration</span>
+            </div>
+            <ol aria-label="Actor ownership" className="space-y-3">
               {metrics.actorOwnership.map((row) => (
-                <tr key={row.actor}>
-                  <th className="pr-4 font-normal" scope="row">
+                <li
+                  key={row.actor}
+                  className="grid gap-1 sm:grid-cols-[minmax(8rem,1fr)_minmax(10rem,2fr)_auto] sm:items-center sm:gap-4"
+                >
+                  <span className="min-w-0 break-words font-medium" title={row.actor}>
                     {row.actor}
-                  </th>
-                  <td>{row.total}</td>
-                  <td>{duration(row.averageDurationMs)}</td>
-                </tr>
+                  </span>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <div
+                      aria-label={`${row.actor} total: ${row.total}`}
+                      aria-valuemax={metrics.actorOwnership[0].total}
+                      aria-valuemin="0"
+                      aria-valuenow={row.total}
+                      className="h-2 min-w-0 flex-1 overflow-hidden rounded bg-slate-100"
+                      role="meter"
+                    >
+                      <div
+                        aria-hidden="true"
+                        className="h-full rounded bg-slate-500"
+                        style={{ width: barWidth(row.total, metrics.actorOwnership[0].total) }}
+                      />
+                    </div>
+                    <span className="shrink-0 text-sm font-semibold">{row.total}</span>
+                  </div>
+                  <span className="text-sm text-slate-600">
+                    <span className="sr-only">Average duration: </span>
+                    {duration(row.averageDurationMs)}
+                  </span>
+                </li>
               ))}
-            </tbody>
-          </table>
+            </ol>
+          </>
         ) : (
           <p>No actors in visible sessions.</p>
         )}
