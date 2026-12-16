@@ -81,6 +81,42 @@ test('MCP viewer client uses HTTP JSON-RPC for list/detail and parses sanitized 
   });
 });
 
+test('viewer client advertises and calls force close through the existing route', async () => {
+  const { module, error } = await loadClient();
+  expect(error, 'frontend MCP client module must exist').toBeNull();
+  if (error) return;
+
+  const calls = [];
+  const fetchImpl = vi.fn(async (url, options) => {
+    calls.push({ url, options });
+    return new Response(JSON.stringify({ orchestrationId: 'session-1', idempotent: false }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  });
+  const client = module.createViewerClient({
+    endpoint: 'http://127.0.0.1:43123/mcp',
+    token: 'loopback-token',
+    fetchImpl,
+  });
+
+  expect(client.capabilities?.forceClose).toBe(true);
+  await expect(client.forceClose('session-1')).resolves.toEqual({
+    orchestrationId: 'session-1',
+    idempotent: false,
+  });
+  expect(calls).toHaveLength(1);
+  expect(calls[0].url).toBe('http://127.0.0.1:43123/api/worklogs/session-1/force-close');
+  expect(calls[0].options).toMatchObject({
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer loopback-token',
+    },
+    body: JSON.stringify({ confirm: true }),
+  });
+});
+
 test('viewer refresh and error states use the MCP client seam', async () => {
   const { WorklogViewerScreen } = await import('../viewer/screens/WorklogViewerScreen.jsx');
   const client = {

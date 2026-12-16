@@ -49,9 +49,12 @@ exports[`WorklogViewerScreen > matches the open session view snapshot 1`] = `
               class="rounded-full border border-slate-300 bg-white px-3 py-1 text-sm font-medium text-slate-700 hover:border-slate-500"
               type="button"
             >
-              Last 24 hours 
+              <span>
+                Last 24 hours
+              </span>
               <span
                 aria-hidden="true"
+                class="ml-1"
               >
                 ▾
               </span>
@@ -67,9 +70,33 @@ exports[`WorklogViewerScreen > matches the open session view snapshot 1`] = `
               class="rounded-full border border-slate-300 bg-white px-3 py-1 text-sm font-medium text-slate-700 hover:border-slate-500"
               type="button"
             >
-              All 
+              <span>
+                All
+              </span>
               <span
                 aria-hidden="true"
+                class="ml-1"
+              >
+                ▾
+              </span>
+            </button>
+          </div>
+          <div
+            class="relative"
+          >
+            <button
+              aria-controls="duration-selector-menu"
+              aria-expanded="false"
+              aria-label="Duration: Any duration"
+              class="rounded-full border border-slate-300 bg-white px-3 py-1 text-sm font-medium text-slate-700 hover:border-slate-500"
+              type="button"
+            >
+              <span>
+                Any duration
+              </span>
+              <span
+                aria-hidden="true"
+                class="ml-1"
               >
                 ▾
               </span>
@@ -85,9 +112,12 @@ exports[`WorklogViewerScreen > matches the open session view snapshot 1`] = `
               class="rounded-full border border-slate-300 bg-white px-3 py-1 text-sm font-medium text-slate-700 hover:border-slate-500"
               type="button"
             >
-              Creation time 
+              <span>
+                Creation time
+              </span>
               <span
                 aria-hidden="true"
+                class="ml-1"
               >
                 ▾
               </span>

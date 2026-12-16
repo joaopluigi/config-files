@@ -90,6 +90,70 @@ describe('filterSessions', () => {
   });
 });
 
+describe('duration filter', () => {
+  const now = Date.parse('2026-09-30T12:00:00Z');
+  it('uses a strict two-hour boundary and lifecycle-specific endpoints', () => {
+    const sessions = [
+      {
+        orchestrationId: 'equal',
+        complete: true,
+        createdAt: '2026-09-30T10:00:00Z',
+        completedAt: '2026-09-30T12:00:00Z',
+      },
+      {
+        orchestrationId: 'above',
+        complete: true,
+        createdAt: '2026-09-30T09:59:59.999Z',
+        completedAt: '2026-09-30T12:00:00Z',
+      },
+      { orchestrationId: 'open', complete: false, createdAt: '2026-09-30T09:59:59.999Z' },
+      {
+        orchestrationId: 'force',
+        status: 'force-closed',
+        createdAt: '2026-09-30T10:00:00Z',
+        forceClosed: { at: '2026-09-30T12:00:00.001Z' },
+      },
+      {
+        orchestrationId: 'unknown',
+        status: 'unrecognized',
+        complete: true,
+        createdAt: '2026-09-30T10:00:00Z',
+        completedAt: '2026-09-30T12:00:01Z',
+        entries: [{ time: '2026-09-30T12:00:02Z' }],
+      },
+    ];
+    expect(
+      filterSessions(sessions, 'all', 'all', now, {}, 'over-2h').map((s) => s.orchestrationId),
+    ).toEqual(['above', 'open', 'force']);
+  });
+
+  it('uses the latest valid entry timestamp for normal closed sessions', () => {
+    const session = {
+      orchestrationId: 'entries',
+      status: 'closed',
+      createdAt: '2026-09-30T10:00:00Z',
+      completedAt: 'not-a-time',
+      entries: [{ time: '2026-09-30T11:00:00Z' }, { time: '2026-09-30T12:00:01Z' }],
+    };
+    expect(filterSessions([session], 'all', 'all', now, {}, 'over-2h')).toHaveLength(1);
+  });
+
+  it('composes with date and status filters', () => {
+    const sessions = [
+      { orchestrationId: 'open-long', complete: false, createdAt: '2026-09-30T09:00:00Z' },
+      {
+        orchestrationId: 'closed-long',
+        complete: true,
+        createdAt: '2026-09-30T09:00:00Z',
+        completedAt: '2026-09-30T12:00:01Z',
+      },
+    ];
+    expect(
+      filterSessions(sessions, '24h', 'closed', now, {}, 'over-2h').map((s) => s.orchestrationId),
+    ).toEqual(['closed-long']);
+  });
+});
+
 describe('sortSessions', () => {
   it('sorts valid timestamps newest first, puts invalid values last, and breaks ties by id', () => {
     const sessions = [
@@ -138,6 +202,31 @@ describe('sortSessions', () => {
 });
 
 describe('WorklogViewerScreen', () => {
+  it('updates open sessions when they cross the duration threshold', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-09-30T11:59:59Z'));
+    const session = {
+      ...data.sessions[0],
+      createdAt: '2026-09-30T10:00:00Z',
+      goal: 'Crossing',
+    };
+    render(
+      <WorklogViewerScreen
+        client={{ listSessions: vi.fn().mockResolvedValue({ sessions: [session] }) }}
+      />,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await chooseOption('Duration', 'Over 2 hours');
+    expect(screen.queryByRole('heading', { name: 'Crossing' })).not.toBeInTheDocument();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1001);
+    });
+    expect(screen.getByRole('heading', { name: 'Crossing' })).toBeInTheDocument();
+    vi.useRealTimers();
+  });
+
   it('loads with the default date and status filters selected', async () => {
     const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-09-30T12:00:00Z'));
     render(<WorklogViewerScreen client={{ listSessions: vi.fn().mockResolvedValue(data) }} />);

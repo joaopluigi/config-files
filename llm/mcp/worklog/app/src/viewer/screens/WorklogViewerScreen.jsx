@@ -16,6 +16,10 @@ const STATUS_FILTERS = [
   { key: 'closed', label: 'Closed' },
   { key: 'force-closed', label: 'Force-closed' },
 ];
+const DURATION_FILTERS = [
+  { key: 'all', label: 'Any duration' },
+  { key: 'over-2h', label: 'Over 2 hours' },
+];
 const SORT_OPTIONS = [
   { key: 'created', label: 'Creation time' },
   { key: 'updated', label: 'Last updated' },
@@ -53,12 +57,43 @@ function forceClosedProjection(session, forceClosed) {
   };
 }
 
+function parseTimestamp(value) {
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) ? timestamp : null;
+}
+
+function latestEntryTimestamp(session) {
+  return (session.entries ?? [])
+    .map((entry) => parseTimestamp(entry?.time ?? entry?.timestamp ?? entry?.createdAt))
+    .filter((timestamp) => timestamp !== null)
+    .reduce((latest, timestamp) => Math.max(latest, timestamp), -Infinity);
+}
+
+function durationEndpoint(session, status, now) {
+  if (status === 'force-closed') return parseTimestamp(session.forceClosed?.at);
+  if (status === 'open') return now;
+  if (status !== 'closed') return null;
+  const completedAt = parseTimestamp(session.completedAt);
+  const latestEntry = latestEntryTimestamp(session);
+  const endpoint = Math.max(completedAt ?? -Infinity, latestEntry);
+  return Number.isFinite(endpoint) ? endpoint : null;
+}
+
+function durationMs(session, now) {
+  const started = parseTimestamp(session.createdAt);
+  if (started === null) return null;
+  const status = session.status ?? (session.complete ? 'closed' : 'open');
+  const ended = durationEndpoint(session, status, now);
+  return ended === null ? null : Math.max(0, ended - started);
+}
+
 export function filterSessions(
   sessions,
   dateFilter,
   statusFilter,
   now = Date.now(),
   forceClosedSessions = {},
+  durationFilter = 'all',
 ) {
   const dateOption = DATE_FILTERS.find((filter) => filter.key === dateFilter);
   const cutoff = dateOption?.hours ? now - dateOption.hours * 60 * 60 * 1000 : null;
@@ -68,9 +103,15 @@ export function filterSessions(
       const status = session.status ?? (session.complete ? 'closed' : 'open');
       const statusMatches = statusFilter === 'all' || status === statusFilter;
       if (!statusMatches) return false;
-      if (!cutoff) return true;
-      const createdAt = Date.parse(session.createdAt);
-      return Number.isFinite(createdAt) && createdAt >= cutoff;
+      if (cutoff) {
+        const createdAt = Date.parse(session.createdAt);
+        if (!Number.isFinite(createdAt) || createdAt < cutoff) return false;
+      }
+      if (durationFilter === 'over-2h') {
+        const duration = durationMs(session, now);
+        if (duration === null || duration <= 7_200_000) return false;
+      }
+      return true;
     });
 }
 
@@ -101,7 +142,10 @@ function DisclosureSelector({ id, label, value, options, onChange }) {
         aria-controls={menuId}
         onClick={() => setOpen((current) => !current)}
       >
-        {value.label} <span aria-hidden="true">▾</span>
+        <span>{value.label}</span>
+        <span aria-hidden="true" className="ml-1">
+          ▾
+        </span>
       </button>
       {open && (
         <div
@@ -144,6 +188,7 @@ export function WorklogViewerScreen({ client, refreshInterval = 3000 }) {
   });
   const [dateFilter, setDateFilter] = useState('24h');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [durationFilter, setDurationFilter] = useState('all');
   const [sortFilter, setSortFilter] = useState('created');
   const [view, setView] = useState('viewer');
   const [details, setDetails] = useState({});
@@ -208,6 +253,21 @@ export function WorklogViewerScreen({ client, refreshInterval = 3000 }) {
   }, [state.data.sessions, dateFilter, statusFilter, now]);
 
   useEffect(() => {
+    if (durationFilter !== 'over-2h') return undefined;
+    const thresholdTimes = state.data.sessions
+      .map((session) => {
+        const started = parseTimestamp(session.createdAt);
+        const status = session.status ?? (session.complete ? 'closed' : 'open');
+        return status === 'open' && started !== null ? started + 7_200_000 : null;
+      })
+      .filter((timestamp) => timestamp !== null && timestamp > now)
+      .sort((a, b) => a - b);
+    if (!thresholdTimes.length) return undefined;
+    const timer = setTimeout(() => setNow(Date.now()), thresholdTimes[0] - now + 1);
+    return () => clearTimeout(timer);
+  }, [state.data.sessions, durationFilter, now]);
+
+  useEffect(() => {
     const resync = () => setNow(Date.now());
     window.addEventListener('focus', resync);
     document.addEventListener('visibilitychange', resync);
@@ -218,8 +278,16 @@ export function WorklogViewerScreen({ client, refreshInterval = 3000 }) {
   }, []);
 
   const filteredSessions = useMemo(
-    () => filterSessions(state.data.sessions, dateFilter, statusFilter, now, forceClosedSessions),
-    [state.data.sessions, dateFilter, statusFilter, now, forceClosedSessions],
+    () =>
+      filterSessions(
+        state.data.sessions,
+        dateFilter,
+        statusFilter,
+        now,
+        forceClosedSessions,
+        durationFilter,
+      ),
+    [state.data.sessions, dateFilter, statusFilter, now, forceClosedSessions, durationFilter],
   );
   const visibleSessions = useMemo(
     () => sortSessions(filteredSessions, sortFilter),
@@ -320,6 +388,13 @@ export function WorklogViewerScreen({ client, refreshInterval = 3000 }) {
               value={STATUS_FILTERS.find((filter) => filter.key === statusFilter)}
               options={STATUS_FILTERS}
               onChange={setStatusFilter}
+            />
+            <DisclosureSelector
+              id="duration-selector"
+              label="Duration"
+              value={DURATION_FILTERS.find((filter) => filter.key === durationFilter)}
+              options={DURATION_FILTERS}
+              onChange={setDurationFilter}
             />
             <DisclosureSelector
               id="sort-selector"

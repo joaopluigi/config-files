@@ -93,6 +93,7 @@ export function createViewerClient({
   };
 
   return {
+    capabilities: { forceClose: true },
     listSessions() {
       return callTool('worklog_session_status', { actor });
     },
