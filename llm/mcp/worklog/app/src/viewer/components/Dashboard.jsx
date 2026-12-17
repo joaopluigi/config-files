@@ -101,7 +101,7 @@ export function Dashboard({ sessions, dateLabel, statusLabel }) {
           <>
             <div className="sr-only sm:not-sr-only sm:grid sm:grid-cols-[minmax(8rem,1fr)_minmax(10rem,2fr)_auto] sm:gap-4 sm:text-xs sm:font-semibold sm:text-slate-600">
               <span>Actor</span>
-              <span>Total</span>
+              <span className="sm:text-right">Total</span>
               <span>Average duration</span>
             </div>
             <ol aria-label="Actor ownership" className="space-y-3">

@@ -271,7 +271,7 @@ describe('Dashboard visual metrics', () => {
     expect(list).toBeInTheDocument();
     expect(screen.queryByRole('table', { name: 'Actor ownership' })).not.toBeInTheDocument();
     expect(screen.getByText('Actor')).toBeInTheDocument();
-    expect(screen.getByText('Total')).toBeInTheDocument();
+    expect(screen.getByText('Total')).toHaveClass('sm:text-right');
     expect(screen.getByText('Average duration')).toBeInTheDocument();
     expect([...list.querySelectorAll(':scope > li')].map((row) => row.textContent)).toEqual([
       'alpha3Average duration: —',
