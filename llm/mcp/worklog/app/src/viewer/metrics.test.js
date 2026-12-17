@@ -38,6 +38,28 @@ describe('dashboard metric derivation', () => {
     ).toEqual({ complete: 1, incomplete: 1 });
   });
 
+  it('counts force-closed sessions complete once without mutating unresolved input', () => {
+    const session = {
+      status: 'force-closed',
+      complete: false,
+      forceClosed: { at: '2026-12-08T10:03:00Z' },
+    };
+    const input = [session];
+
+    expect(deriveDashboardMetrics(input)).toMatchObject({
+      statusCounts: { open: 0, closed: 0, 'force-closed': 1 },
+      completionCounts: { complete: 1, incomplete: 0 },
+      durations: { forceClosed: { count: 0 } },
+    });
+    expect(input).toEqual([
+      {
+        status: 'force-closed',
+        complete: false,
+        forceClosed: { at: '2026-12-08T10:03:00Z' },
+      },
+    ]);
+  });
+
   it('derives normal and force-closed durations as milliseconds with counts', () => {
     const metrics = deriveDashboardMetrics([
       { ...base, status: 'closed', completedAt: '2026-12-08T10:01:30Z' },

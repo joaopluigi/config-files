@@ -33,15 +33,15 @@ describe('Dashboard visual metrics', () => {
     expect(screen.getAllByRole('img')).toHaveLength(1);
     expect(
       screen.getByRole('img', {
-        name: 'Lifecycle: 1 open, 1 closed, 1 force-closed; 1 complete, 2 incomplete, 3 total',
+        name: 'Lifecycle: 1 open, 1 closed, 1 force-closed; 2 complete, 1 incomplete, 3 total',
       }),
     ).toBeInTheDocument();
     expect(screen.getByText('open sessions')).toBeInTheDocument();
     expect(screen.getByText('closed sessions')).toBeInTheDocument();
     expect(screen.getByText('force-closed sessions')).toBeInTheDocument();
-    expect(screen.getByText('Complete: 1')).toBeInTheDocument();
-    expect(screen.getByText('Incomplete: 2')).toBeInTheDocument();
-    expect(screen.getByText('1 / 3 complete')).toBeInTheDocument();
+    expect(screen.getByText('Complete: 2')).toBeInTheDocument();
+    expect(screen.getByText('Incomplete: 1')).toBeInTheDocument();
+    expect(screen.getByText('2 / 3 complete')).toBeInTheDocument();
     expect(
       screen.getByText(
         'Visible scope: October 1 · status: Open. Metrics use filtered sessions; sort order does not affect them.',

@@ -24,6 +24,7 @@ export function sessionStatus(session) {
 }
 
 function completion(session, status) {
+  if (status === 'force-closed') return true;
   if (typeof session?.complete === 'boolean') return session.complete;
   return status === 'closed';
 }
