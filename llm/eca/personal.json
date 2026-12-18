@@ -21,10 +21,10 @@
       ],
       "env": {}
     },
-    "worktree": {
+    "workspaces": {
       "command": "node",
       "args": [
-        "$HOME/dev/config-files/llm/mcp/worktree/server.mjs"
+        "$HOME/dev/config-files/llm/mcp/workspaces/server.mjs"
       ],
       "env": {}
     }

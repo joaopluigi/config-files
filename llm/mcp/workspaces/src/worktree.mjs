@@ -23,6 +23,7 @@ const defaultRoot = join(
   "workspaces",
 );
 const validId = /^[a-f0-9]{32}$/;
+const validWorkspaceName = /^[A-Za-z0-9._-]+$/;
 
 export class WorktreeError extends Error {
   constructor(message = "workspace operation failed", workspaceId) {
@@ -61,6 +62,7 @@ async function probeGit(cwd, args) {
 export class WorktreeStore {
   #root;
   #registry;
+  #sessionMode;
 
   #isRegistered = async (source, path) => {
     try {
@@ -99,13 +101,15 @@ export class WorktreeStore {
 
   constructor({
     root = defaultRoot,
+    sessionId,
     git: gitCommand = git,
     remove: removeCommand = rm,
   } = {}) {
     this.git = gitCommand;
     this.remove = removeCommand;
     this.workspaces = new Map();
-    this.#root = resolve(root);
+    this.#sessionMode = Boolean(sessionId);
+    this.#root = resolve(sessionId ? join(root, sessionId) : root);
     this.#registry = join(this.#root, "registry");
   }
 
@@ -139,9 +143,10 @@ export class WorktreeStore {
   async #validateWorkspacePath(workspaceId, workspace) {
     const path = resolve(workspace.path);
     const name = path.slice(path.lastIndexOf(sep) + 1);
-    const validName =
-      name.startsWith(`${workspaceId}-`) &&
-      name.length > workspaceId.length + 1;
+    const validName = this.#sessionMode
+      ? validWorkspaceName.test(name) && name !== "." && name !== ".."
+      : name.startsWith(`${workspaceId}-`) &&
+        name.length > workspaceId.length + 1;
     if (!validId.test(workspaceId) || !validName)
       throw new WorktreeError(undefined, workspaceId);
     const root = await realpath(this.#root);
@@ -156,15 +161,18 @@ export class WorktreeStore {
         const parent = await realpath(
           path.slice(0, path.lastIndexOf(sep)),
         ).catch(() => null);
-        if (parent !== root && parent !== managed)
+        if (parent !== root && (this.#sessionMode || parent !== managed))
           throw new WorktreeError(undefined, workspaceId);
-        return { path: resolve(path), legacy: parent === managed };
+        return {
+          path: resolve(path),
+          legacy: !this.#sessionMode && parent === managed,
+        };
       }
       throw new WorktreeError(undefined, workspaceId);
     }
     const actualParent = actual.slice(0, actual.lastIndexOf(sep));
     const direct = actualParent === root;
-    const legacy = actualParent === managed;
+    const legacy = !this.#sessionMode && actualParent === managed;
     if (!direct && !legacy) throw new WorktreeError(undefined, workspaceId);
     return { path: actual, legacy };
   }
@@ -269,7 +277,93 @@ export class WorktreeStore {
     }
   }
 
-  async create({ sourcePath }) {
+  async #createNamed({ sourcePath, name }) {
+    if (
+      !sourcePath ||
+      typeof name !== "string" ||
+      !validWorkspaceName.test(name) ||
+      name === "." ||
+      name === ".." ||
+      name.includes(sep)
+    )
+      throw new WorktreeError();
+    await this.#ensureRoot();
+    const sourceInfo = await this.#sourceKind(sourcePath);
+    const path = join(this.#root, name);
+    try {
+      await lstat(path);
+      throw new WorktreeError();
+    } catch (error) {
+      if (error instanceof WorktreeError) throw error;
+      if (error.code !== "ENOENT") throw new WorktreeError();
+    }
+    const workspaceId = id();
+    const createdAt = new Date().toISOString();
+    const workspace = {
+      kind: sourceInfo.kind,
+      path,
+      createdAt,
+      ...(sourceInfo.kind === "git" ? { source: sourceInfo.source } : {}),
+    };
+    try {
+      if (sourceInfo.kind === "directory") await mkdir(path, { mode: 0o700 });
+      else {
+        const baseline = await this.git(sourceInfo.source, [
+          "rev-parse",
+          "HEAD",
+        ]);
+        await this.git(sourceInfo.source, [
+          "worktree",
+          "add",
+          "--detach",
+          path,
+          baseline,
+        ]);
+      }
+      await this.#save(workspaceId, workspace);
+    } catch (error) {
+      await this.remove(path, { recursive: true, force: true }).catch(() => {});
+      throw error instanceof WorktreeError
+        ? error
+        : new WorktreeError(undefined, workspaceId);
+    }
+    this.workspaces.set(workspaceId, workspace);
+    return { workspaceId, name, path };
+  }
+
+  async list() {
+    await this.#ensureRoot();
+    const result = [];
+    let entries;
+    try {
+      entries = await (
+        await import("node:fs/promises")
+      ).readdir(this.#registry, { withFileTypes: true });
+    } catch {
+      return result;
+    }
+    for (const entry of entries) {
+      if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
+      const workspaceId = entry.name.slice(0, -5);
+      if (!validId.test(workspaceId)) continue;
+      try {
+        const workspace = await this.#load(workspaceId);
+        const validated = await this.#validateWorkspacePath(
+          workspaceId,
+          workspace,
+        );
+        const name = validated.path.slice(validated.path.lastIndexOf(sep) + 1);
+        if (!validated.legacy && validWorkspaceName.test(name))
+          result.push({ workspaceId, name, createdAt: workspace.createdAt });
+      } catch {
+        // Ignore malformed records in list output.
+      }
+    }
+    return result;
+  }
+
+  async create({ sourcePath, name }) {
+    if (name !== undefined) return this.#createNamed({ sourcePath, name });
     if (!sourcePath) throw new WorktreeError();
     await this.#ensureRoot();
     const sourceInfo = await this.#sourceKind(sourcePath);

@@ -329,6 +329,87 @@ test("GC skips Git records with relative sources", async () => {
   await assert.doesNotReject(() => stat(path));
 });
 
+test("GC discovers and deletes old named workspaces inside valid sessions", async () => {
+  const root = await setup();
+  const sessionId = "session-one";
+  const sessionRoot = join(root, sessionId);
+  await mkdir(join(sessionRoot, "registry"), { recursive: true });
+  await writeFile(
+    join(sessionRoot, "session.json"),
+    `${JSON.stringify({ sessionId, createdAt: new Date(oldTime).toISOString() })}\n`,
+  );
+  const id = "9".repeat(32);
+  const path = join(sessionRoot, "named.workspace");
+  await mkdir(path);
+  await utimes(path, oldTime / 1000, oldTime / 1000);
+  await writeFile(
+    join(sessionRoot, "registry", `${id}.json`),
+    `${JSON.stringify({
+      kind: "directory",
+      path,
+      createdAt: new Date(oldTime).toISOString(),
+    })}\n`,
+  );
+
+  assert.deepEqual(await collect({ root, apply: true }), {
+    scanned: 1,
+    eligible: 1,
+    deleted: 1,
+    skipped: 0,
+    failed: 0,
+    dryRun: false,
+  });
+  await assert.rejects(() => stat(path));
+  await assert.doesNotReject(() => stat(sessionRoot));
+  await assert.doesNotReject(() => stat(join(sessionRoot, "session.json")));
+});
+
+test("GC ignores unsafe session entries and out-of-session records", async () => {
+  const root = await setup();
+  const sessionId = "session-two";
+  const sessionRoot = join(root, sessionId);
+  await mkdir(join(sessionRoot, "registry"), { recursive: true });
+  await writeFile(
+    join(sessionRoot, "session.json"),
+    `${JSON.stringify({ sessionId, createdAt: new Date(oldTime).toISOString() })}\n`,
+  );
+  const outside = await mkdtemp(
+    join(tmpdir(), "workspace-gc-session-outside-"),
+  );
+  const validId = "a".repeat(32);
+  const invalidNameId = "b".repeat(32);
+  await record(root, validId, {
+    kind: "directory",
+    path: join(outside, "outside"),
+    createdAt: new Date(oldTime).toISOString(),
+  });
+  const invalidName = join(sessionRoot, "bad/name");
+  await mkdir(join(sessionRoot, "bad"));
+  await mkdir(invalidName);
+  await utimes(join(sessionRoot, "bad"), oldTime / 1000, oldTime / 1000);
+  await writeFile(
+    join(sessionRoot, "registry", `${invalidNameId}.json`),
+    `${JSON.stringify({
+      kind: "directory",
+      path: invalidName,
+      createdAt: new Date(oldTime).toISOString(),
+    })}\n`,
+  );
+  const malformed = join(root, "Not-a-session");
+  await mkdir(malformed);
+  await writeFile(join(malformed, "session.json"), "not json\n");
+  const symlinkTarget = await mkdtemp(
+    join(tmpdir(), "workspace-gc-session-link-"),
+  );
+  await symlink(symlinkTarget, join(root, "linked-session"));
+
+  const result = await collect({ root, apply: true });
+  assert.equal(result.deleted, 0);
+  assert.equal(result.skipped, 2);
+  await assert.doesNotReject(() => stat(invalidName));
+  await assert.doesNotReject(() => stat(symlinkTarget));
+});
+
 test("CLI parsing requires explicit apply only for mutation", () => {
   assert.deepEqual(
     parseArgs(["--workspace-root", "/tmp/root", "--idle-days", "7"]),

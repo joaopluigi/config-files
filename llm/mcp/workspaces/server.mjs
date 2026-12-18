@@ -1,6 +1,7 @@
 import { isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "./src/tools.mjs";
+import { SessionStore } from "./src/session.mjs";
 import { WorktreeStore } from "./src/worktree.mjs";
 import { startStdio } from "./src/stdio.mjs";
 
@@ -17,6 +18,10 @@ export function parseArgs(args) {
 }
 
 const workspaceRoot = parseArgs(process.argv.slice(2));
-const server = createServer(new WorktreeStore({ root: workspaceRoot }));
+const server = createServer(new WorktreeStore({ root: workspaceRoot }), {
+  sessionStore: new SessionStore({ root: workspaceRoot }),
+  createSessionStore: (sessionId) =>
+    new WorktreeStore({ root: workspaceRoot, sessionId }),
+});
 if (process.argv[1] === fileURLToPath(import.meta.url))
   startStdio(server, { workspaceRoot });

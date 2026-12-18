@@ -154,6 +154,26 @@ test("legacy nested workspace records remain deletable", async () => {
   await assert.rejects(() => realpath(workspacePath));
 });
 
+test("session delete rejects a nested legacy workspace path", async () => {
+  const root = await mkdtemp(join(tmpdir(), "workspace-root-session-nested-"));
+  const sessionId = "session-one";
+  const workspaceId = "b".repeat(32);
+  const workspacePath = join(root, sessionId, "workspaces", "nested");
+  await mkdir(workspacePath, { recursive: true, mode: 0o700 });
+  const store = new WorktreeStore({ root, sessionId });
+  store.workspaces.set(workspaceId, {
+    kind: "directory",
+    path: workspacePath,
+    createdAt: new Date().toISOString(),
+  });
+
+  await assert.rejects(
+    () => store.delete(workspaceId),
+    /workspace operation failed/,
+  );
+  await assert.doesNotReject(() => lstat(workspacePath));
+});
+
 test("restart delete rejects symlinked registry metadata before removal", async () => {
   const root = await mkdtemp(join(tmpdir(), "workspace-root-metadata-link-"));
   const outside = await mkdtemp(join(tmpdir(), "workspace-metadata-outside-"));
@@ -463,8 +483,13 @@ test("delete keeps the workspace registered when backend removal fails", async (
   await store.delete(result.workspaceId);
 });
 
-test("public MCP surface contains only workspace create and delete", () => {
+test("public MCP surface contains the session-aware workspace tools", () => {
   const server = createServer({ create: () => {}, delete: () => {} });
   const names = Object.keys(server._registeredTools || server._tools || {});
-  assert.deepEqual(names.sort(), ["workspace_create", "workspace_delete"]);
+  assert.deepEqual(names.sort(), [
+    "workspace_create",
+    "workspace_delete",
+    "workspace_session_create",
+    "workspace_sessions",
+  ]);
 });

@@ -1,11 +1,26 @@
-# Temporary workspace MCP server
+# Workspaces MCP server
+
+The public MCP server name is `workspaces` and the package name is
+`config-files-workspaces-mcp`.
+
+## Sessions and workspaces
+
+Create a session with `workspace_session_create`. It returns a `session_id`
+and a one-time `session_token`; keep the token private. Use
+`workspace_sessions` to list sanitized session IDs, creation times, and
+workspace counts. Listings never include paths or tokens.
+
+`workspace_create` and `workspace_delete` require the matching
+`session_id` and `session_token`. Workspace creation also requires an existing
+`sourcePath` and a safe `name` containing only letters, numbers, `.`, `_`, or
+`-` (not `.` or `..`, and no path separators). A workspace is created exactly
+at `<workspace-root>/<session_id>/<name>`. A session token cannot access a
+different session.
 
 The MCP server stores workspaces under the configured root (default:
 `$HOME/.local/share/eca/workspaces`) and keeps restart-safe records in its
-`registry` directory. New workspaces are direct children of the configured
-root, with records at `root/registry/<id>.json`. The collector also accepts
-legacy workspace paths under `root/workspaces/<id>-...`; `root/workspaces` is
-not created for new workspaces.
+`registry` directory. Legacy flat records remain available to safe garbage
+collection but are not exposed through the session-aware create/delete tools.
 
 ## In-process cleanup
 

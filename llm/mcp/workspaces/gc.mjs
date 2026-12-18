@@ -15,6 +15,8 @@ import { defaultRoot } from "./src/worktree.mjs";
 
 const exec = promisify(execFile);
 const validId = /^[a-f0-9]{32}$/;
+const validSessionId = /^[a-z][a-z0-9-]*$/;
+const validWorkspaceName = /^[A-Za-z0-9._-]+$/;
 const git = async (cwd, args) =>
   exec("git", args, { cwd, maxBuffer: 1024 * 1024 });
 
@@ -100,8 +102,17 @@ function workspaceName(workspaceId, path) {
 }
 
 function validWorkspacePath(path, workspaceId, locations) {
-  if (!workspaceName(workspaceId, path)) return false;
   const parent = path.slice(0, path.lastIndexOf(sep));
+  if (locations.sessionRoot) {
+    const name = path.slice(path.lastIndexOf(sep) + 1);
+    return (
+      parent === locations.sessionRoot &&
+      validWorkspaceName.test(name) &&
+      name !== "." &&
+      name !== ".."
+    );
+  }
+  if (!workspaceName(workspaceId, path)) return false;
   return parent === locations.root || parent === locations.managed;
 }
 
@@ -131,9 +142,15 @@ function validSource(record) {
   );
 }
 
-async function readRecords(registry) {
+async function readRecords(registry, locations) {
   const records = [];
-  for (const name of await readdir(registry)) {
+  let entries;
+  try {
+    entries = await readdir(registry);
+  } catch {
+    return records;
+  }
+  for (const name of entries) {
     if (!name.endsWith(".json")) continue;
     const workspaceId = name.slice(0, -5);
     if (!validId.test(workspaceId)) continue;
@@ -151,12 +168,40 @@ async function readRecords(registry) {
         !validSource(record)
       )
         continue;
-      records.push({ workspaceId, record, metadataPath });
+      records.push({ workspaceId, record, metadataPath, locations });
     } catch {
       // Ignore malformed or partially-written registry records.
     }
   }
   return records;
+}
+
+async function sessionRegistries(root) {
+  const result = [];
+  for (const entry of await readdir(root, { withFileTypes: true })) {
+    if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
+    if (!validSessionId.test(entry.name)) continue;
+    const sessionRoot = join(root, entry.name);
+    try {
+      const session = await lstat(sessionRoot);
+      if (session.isSymbolicLink() || !session.isDirectory()) continue;
+      if ((await realpath(sessionRoot)) !== sessionRoot) continue;
+      const sessionPath = join(sessionRoot, "session.json");
+      const metadata = await lstat(sessionPath);
+      if (metadata.isSymbolicLink() || !metadata.isFile()) continue;
+      const record = JSON.parse(await readFile(sessionPath, "utf8"));
+      if (!record || record.sessionId !== entry.name) continue;
+      const registry = join(sessionRoot, "registry");
+      const registryEntry = await lstat(registry);
+      if (registryEntry.isSymbolicLink() || !registryEntry.isDirectory())
+        continue;
+      if ((await realpath(registry)) !== registry) continue;
+      result.push({ registry, sessionRoot });
+    } catch {
+      // Ignore malformed, unsafe, or incomplete session entries.
+    }
+  }
+  return result;
 }
 
 export async function collect({
@@ -177,67 +222,81 @@ export async function collect({
     failed: 0,
     dryRun: !apply,
   };
-  for (const { workspaceId, record, metadataPath } of await readRecords(
-    locations.registry,
-  )) {
-    summary.scanned += 1;
-    const workspacePath = resolve(record.path);
-    let workspaceReal;
-    try {
-      workspaceReal = await realpath(workspacePath);
-    } catch {
-      summary.skipped += 1;
-      continue;
-    }
-    if (!validWorkspacePath(workspaceReal, workspaceId, locations)) {
-      summary.skipped += 1;
-      continue;
-    }
-    let current;
-    try {
-      current = await contentMtime(workspacePath);
-    } catch {
-      summary.skipped += 1;
-      continue;
-    }
-    const createdAt = Date.parse(record.createdAt);
-    if (
-      current.unsafe ||
-      !Number.isFinite(createdAt) ||
-      createdAt > cutoff ||
-      current.mtimeMs > cutoff
-    ) {
-      summary.skipped += 1;
-      continue;
-    }
-    summary.eligible += 1;
-    if (!apply) continue;
-
-    let recheck;
-    try {
-      recheck = await contentMtime(workspacePath);
-    } catch {
-      summary.failed += 1;
-      continue;
-    }
-    if (recheck.unsafe || recheck.mtimeMs > cutoff) {
-      summary.skipped += 1;
-      continue;
-    }
-    try {
-      if (record.kind === "git") {
-        await gitCommand(record.source, [
-          "worktree",
-          "remove",
-          "--force",
-          workspaceReal,
-        ]);
+  const registries = [
+    { registry: locations.registry, locations },
+    ...(await sessionRegistries(locations.root)).map(
+      ({ registry, sessionRoot }) => ({
+        registry,
+        locations: { sessionRoot },
+      }),
+    ),
+  ];
+  for (const { registry, locations: recordLocations } of registries) {
+    for (const {
+      workspaceId,
+      record,
+      metadataPath,
+      locations: workspaceLocations,
+    } of await readRecords(registry, recordLocations)) {
+      summary.scanned += 1;
+      const workspacePath = resolve(record.path);
+      let workspaceReal;
+      try {
+        workspaceReal = await realpath(workspacePath);
+      } catch {
+        summary.skipped += 1;
+        continue;
       }
-      await remove(workspaceReal, { recursive: true, force: true });
-      await remove(metadataPath, { force: true });
-      summary.deleted += 1;
-    } catch {
-      summary.failed += 1;
+      if (!validWorkspacePath(workspaceReal, workspaceId, workspaceLocations)) {
+        summary.skipped += 1;
+        continue;
+      }
+      let current;
+      try {
+        current = await contentMtime(workspacePath);
+      } catch {
+        summary.skipped += 1;
+        continue;
+      }
+      const createdAt = Date.parse(record.createdAt);
+      if (
+        current.unsafe ||
+        !Number.isFinite(createdAt) ||
+        createdAt > cutoff ||
+        current.mtimeMs > cutoff
+      ) {
+        summary.skipped += 1;
+        continue;
+      }
+      summary.eligible += 1;
+      if (!apply) continue;
+
+      let recheck;
+      try {
+        recheck = await contentMtime(workspacePath);
+      } catch {
+        summary.failed += 1;
+        continue;
+      }
+      if (recheck.unsafe || recheck.mtimeMs > cutoff) {
+        summary.skipped += 1;
+        continue;
+      }
+      try {
+        if (record.kind === "git") {
+          await gitCommand(record.source, [
+            "worktree",
+            "remove",
+            "--force",
+            workspaceReal,
+          ]);
+        }
+        await remove(workspaceReal, { recursive: true, force: true });
+        await remove(metadataPath, { force: true });
+        summary.deleted += 1;
+      } catch {
+        summary.failed += 1;
+      }
     }
   }
   return summary;
