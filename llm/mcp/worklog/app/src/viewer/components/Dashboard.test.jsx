@@ -49,6 +49,61 @@ describe('Dashboard visual metrics', () => {
     ).toBeInTheDocument();
   });
 
+  it('drives the donut from completion for all-complete force-closed sessions', () => {
+    render(
+      <Dashboard
+        {...props}
+        sessions={Array.from({ length: 15 }, (_, index) => ({
+          ...session(`2026-10-01T${String(index).padStart(2, '0')}:00:00Z`, 'progress', null, true),
+          status: 'force-closed',
+        }))}
+      />,
+    );
+
+    const donut = screen.getByRole('img', { name: /Lifecycle:/ });
+    const arcs = [...donut.querySelectorAll('circle')].filter(
+      (circle) => circle.getAttribute('stroke') !== '#e2e8f0',
+    );
+    expect(arcs).toHaveLength(1);
+    expect(arcs[0]).toHaveAttribute('stroke', '#22c55e');
+    expect(arcs[0]).toHaveAttribute('stroke-dasharray', '100 0');
+    expect(donut.querySelector('circle[stroke="#ef4444"]')).toBeNull();
+    expect(screen.getByText('force-closed sessions')).toBeInTheDocument();
+    expect(screen.getByText('force-closed sessions').parentElement).toHaveTextContent('15');
+  });
+
+  it('keeps completion arcs proportional independently of status counts', () => {
+    render(
+      <Dashboard
+        {...props}
+        sessions={[
+          { ...session('2026-10-01T00:00:00Z', 'progress', null, true), status: 'open' },
+          { ...session('2026-10-01T01:00:00Z', 'progress', null, true), status: 'closed' },
+          { ...session('2026-10-01T02:00:00Z', 'progress', null, true), status: 'force-closed' },
+          { ...session('2026-10-01T03:00:00Z'), status: 'open' },
+        ]}
+      />,
+    );
+
+    const donut = screen.getByRole('img', { name: /Lifecycle:/ });
+    const arcs = [...donut.querySelectorAll('circle')].filter(
+      (circle) => circle.getAttribute('stroke') !== '#e2e8f0',
+    );
+    expect(arcs[0]).toHaveAttribute('stroke-dasharray', '75 25');
+    expect(arcs[1]).toHaveAttribute('stroke-dasharray', '25 75');
+    expect(screen.getByText('open sessions').parentElement).toHaveTextContent('2');
+    expect(screen.getByText('closed sessions').parentElement).toHaveTextContent('1');
+    expect(screen.getByText('force-closed sessions').parentElement).toHaveTextContent('1');
+  });
+
+  it('keeps the zero-session donut valid without non-finite arc values', () => {
+    render(<Dashboard {...props} sessions={[]} />);
+
+    const donut = screen.getByRole('img', { name: /Lifecycle:/ });
+    expect(donut).not.toHaveTextContent(/NaN|Infinity/);
+    expect([...donut.querySelectorAll('circle')]).toHaveLength(1);
+  });
+
   it('renders zero complete and all incomplete sessions in the donut legend', () => {
     render(
       <Dashboard

@@ -223,9 +223,13 @@ function RankedBars({ ariaLabel, items }) {
 function LifecycleCard({ metrics }) {
   const { statusCounts, completionCounts, sessionCount } = metrics;
   const statuses = [
-    ['open', statusCounts.open, '#f59e0b'],
-    ['closed', statusCounts.closed, '#22c55e'],
-    ['force-closed', statusCounts['force-closed'], '#ef4444'],
+    ['open', statusCounts.open],
+    ['closed', statusCounts.closed],
+    ['force-closed', statusCounts['force-closed']],
+  ];
+  const completionSegments = [
+    ['complete', completionCounts.complete, '#22c55e'],
+    ['incomplete', completionCounts.incomplete, '#ef4444'],
   ];
   const completionPercent = sessionCount
     ? Math.round((completionCounts.complete / sessionCount) * 100)
@@ -249,24 +253,26 @@ function LifecycleCard({ metrics }) {
         >
           <circle cx="21" cy="21" r="15.9" fill="none" stroke="#e2e8f0" strokeWidth="5" />
           {sessionCount > 0 &&
-            statuses.map(([status, count, color]) => {
-              const length = (count / sessionCount) * 100;
-              const circle = (
-                <circle
-                  key={status}
-                  cx="21"
-                  cy="21"
-                  r="15.9"
-                  fill="none"
-                  stroke={color}
-                  strokeDasharray={`${length} ${100 - length}`}
-                  strokeDashoffset={-offset}
-                  strokeWidth="5"
-                />
-              );
-              offset += length;
-              return circle;
-            })}
+            completionSegments
+              .filter(([, count]) => count > 0)
+              .map(([completion, count, color]) => {
+                const length = (count / sessionCount) * 100;
+                const circle = (
+                  <circle
+                    key={completion}
+                    cx="21"
+                    cy="21"
+                    r="15.9"
+                    fill="none"
+                    stroke={color}
+                    strokeDasharray={`${length} ${100 - length}`}
+                    strokeDashoffset={-offset}
+                    strokeWidth="5"
+                  />
+                );
+                offset += length;
+                return circle;
+              })}
           <text
             x="21"
             y="21"
