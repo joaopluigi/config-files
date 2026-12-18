@@ -307,7 +307,7 @@ describe('Dashboard visual metrics', () => {
             createdAt: '2026-10-01T00:00:00Z',
             status: 'closed',
             complete: true,
-            completedAt: '2026-10-01T00:02:00Z',
+            completedAt: '2026-10-01T01:51:36Z',
             peers: [{ actor: 'beta' }],
           },
         ]}
@@ -315,8 +315,14 @@ describe('Dashboard visual metrics', () => {
     );
 
     const list = screen.getByRole('list', { name: 'Actor ownership' });
+    const header = screen.getByText('Actor').parentElement;
+    const row = list.querySelector(':scope > li');
+    const gridTemplate = 'sm:grid-cols-[minmax(8rem,1fr)_minmax(10rem,2fr)_10rem]';
+
+    expect(header).toHaveClass(gridTemplate);
+    expect(row).toHaveClass(gridTemplate);
     expect(list).toHaveTextContent('alpha');
-    expect(list).toHaveTextContent('2.0 min');
+    expect(list).toHaveTextContent('111.6 min');
     expect(list).toHaveTextContent('beta');
     expect(list).toHaveTextContent('Average duration: —');
   });
