@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test test/*.test.mjs",
+    "gc": "node gc.mjs",
     "lint": "eslint .",
     "format:check": "prettier --check .",
     "check": "npm run format:check && npm run lint && npm test"

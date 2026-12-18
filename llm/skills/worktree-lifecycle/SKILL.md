@@ -13,7 +13,7 @@ Use this skill whenever a task needs an isolated working area.
 2. Ordinary source contents are not copied into the workspace.
 3. Use only the returned workspace path for task work.
 4. Keep the source unchanged unless an explicitly authorized apply-back is part of the task.
-5. Record the workspace ID; it is valid only during the current service session.
+5. Record the workspace ID; it remains valid across service restarts until explicitly deleted or removed by the configured seven-day garbage collection.
 6. Delete the workspace explicitly before the service session ends, after its contents are no longer needed; deletion permanently removes all workspace contents.
 
 ## Safety

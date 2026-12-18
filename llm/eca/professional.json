@@ -77,7 +77,9 @@
     "worktree": {
       "command": "node",
       "args": [
-        "$HOME/dev/config-files/llm/mcp/worktree/server.mjs"
+        "$HOME/dev/config-files/llm/mcp/worktree/server.mjs",
+        "--workspace-root",
+        "$HOME/.local/workspaces"
       ],
       "env": {}
     }
