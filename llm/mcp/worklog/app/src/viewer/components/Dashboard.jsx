@@ -99,7 +99,7 @@ export function Dashboard({ sessions, dateLabel, statusLabel }) {
       <MetricPanel title="Actor ownership">
         {metrics.actorOwnership.length ? (
           <>
-            <div className="sr-only sm:not-sr-only sm:grid sm:grid-cols-[minmax(8rem,1fr)_minmax(10rem,2fr)_auto] sm:gap-4 sm:text-xs sm:font-semibold sm:text-slate-600">
+            <div className="sr-only sm:not-sr-only sm:grid sm:grid-cols-[minmax(8rem,1fr)_minmax(10rem,2fr)_10rem] sm:gap-4 sm:text-xs sm:font-semibold sm:text-slate-600">
               <span>Actor</span>
               <span className="sm:text-right">Total</span>
               <span>Average duration</span>
@@ -108,7 +108,7 @@ export function Dashboard({ sessions, dateLabel, statusLabel }) {
               {metrics.actorOwnership.map((row) => (
                 <li
                   key={row.actor}
-                  className="grid gap-1 sm:grid-cols-[minmax(8rem,1fr)_minmax(10rem,2fr)_auto] sm:items-center sm:gap-4"
+                  className="grid gap-1 sm:grid-cols-[minmax(8rem,1fr)_minmax(10rem,2fr)_10rem] sm:items-center sm:gap-4"
                 >
                   <span className="min-w-0 break-words font-medium" title={row.actor}>
                     {row.actor}
