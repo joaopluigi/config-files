@@ -81,7 +81,7 @@ export function createServer(
         session_id: z.string(),
         session_token: z.string(),
         name: z.string(),
-        sourcePath: z.string(),
+        sourcePath: z.string().optional(),
       }),
     },
     wrap(async ({ session_id, session_token, name, sourcePath }) => {

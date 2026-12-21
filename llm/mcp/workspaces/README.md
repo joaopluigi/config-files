@@ -11,11 +11,22 @@ and a one-time `session_token`; keep the token private. Use
 workspace counts. Listings never include paths or tokens.
 
 `workspace_create` and `workspace_delete` require the matching
-`session_id` and `session_token`. Workspace creation also requires an existing
-`sourcePath` and a safe `name` containing only letters, numbers, `.`, `_`, or
-`-` (not `.` or `..`, and no path separators). A workspace is created exactly
-at `<workspace-root>/<session_id>/<name>`. A session token cannot access a
-different session.
+`session_id` and `session_token`. A named workspace uses a safe `name`
+containing only letters, numbers, `.`, `_`, or `-` (not `.` or `..`, and no
+path separators). It is created exactly at
+`<workspace-root>/<session_id>/<name>`, preserving the session-root/named-
+workspace layout. A named workspace may be created empty when no `sourcePath`
+is supplied.
+
+When `sourcePath` is supplied, it must resolve to an existing directory
+outside the managed workspace root. The source is rejected both when it is
+inside the managed root and when it is an ancestor of that root, so the source
+and managed workspace boundaries cannot overlap. An ordinary directory is
+recursively copied, including dotfiles; symlinks are preserved as symlinks and
+are not followed. A Git repository keeps the existing Git-aware behavior: the
+workspace is created as a detached Git worktree at the current baseline.
+
+A session token cannot access a different session.
 
 The MCP server stores workspaces under the configured root (default:
 `$HOME/.local/share/eca/workspaces`) and keeps restart-safe records in its

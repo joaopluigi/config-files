@@ -1,13 +1,17 @@
 import { randomBytes } from "node:crypto";
 import {
+  cp,
   lstat,
   mkdir,
   mkdtemp,
   readFile,
+  readdir,
+  readlink,
   realpath,
   rename,
   rm,
   stat,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -277,9 +281,34 @@ export class WorktreeStore {
     }
   }
 
+  async #validateNamedSource(source) {
+    const root = await realpath(this.#root);
+    const isWithin = (path, parent) =>
+      path === parent || path.startsWith(`${parent}${sep}`);
+    if (isWithin(source, root) || isWithin(root, source))
+      throw new WorktreeError();
+  }
+
+  async #copyEntry(source, destination) {
+    const entry = await lstat(source);
+    if (entry.isSymbolicLink()) {
+      await symlink(await readlink(source), destination);
+    } else if (entry.isDirectory()) {
+      await mkdir(destination, { mode: entry.mode & 0o777 });
+      for (const child of await readdir(source))
+        await this.#copyEntry(join(source, child), join(destination, child));
+    } else {
+      await cp(source, destination, { dereference: false });
+    }
+  }
+
+  async #copyDirectoryContents(source, destination) {
+    for (const entry of await readdir(source))
+      await this.#copyEntry(join(source, entry), join(destination, entry));
+  }
+
   async #createNamed({ sourcePath, name }) {
     if (
-      !sourcePath ||
       typeof name !== "string" ||
       !validWorkspaceName.test(name) ||
       name === "." ||
@@ -288,7 +317,11 @@ export class WorktreeStore {
     )
       throw new WorktreeError();
     await this.#ensureRoot();
-    const sourceInfo = await this.#sourceKind(sourcePath);
+    const sourceInfo =
+      sourcePath === undefined
+        ? { kind: "directory" }
+        : await this.#sourceKind(sourcePath);
+    if (sourceInfo.source) await this.#validateNamedSource(sourceInfo.source);
     const path = join(this.#root, name);
     try {
       await lstat(path);
@@ -305,29 +338,95 @@ export class WorktreeStore {
       createdAt,
       ...(sourceInfo.kind === "git" ? { source: sourceInfo.source } : {}),
     };
-    try {
-      if (sourceInfo.kind === "directory") await mkdir(path, { mode: 0o700 });
-      else {
-        const baseline = await this.git(sourceInfo.source, [
-          "rev-parse",
-          "HEAD",
-        ]);
-        await this.git(sourceInfo.source, [
-          "worktree",
-          "add",
-          "--detach",
-          path,
-          baseline,
-        ]);
+    if (sourceInfo.kind === "directory") {
+      let reserved = false;
+      try {
+        await mkdir(path, { mode: 0o700 });
+        reserved = true;
+        await this.#save(workspaceId, workspace);
+      } catch (error) {
+        if (reserved)
+          await this.remove(path, { recursive: true, force: true }).catch(
+            () => {},
+          );
+        throw error instanceof WorktreeError
+          ? error
+          : new WorktreeError(undefined, workspaceId);
       }
+      this.workspaces.set(workspaceId, workspace);
+      try {
+        if (sourceInfo.source)
+          await this.#copyDirectoryContents(sourceInfo.source, path);
+      } catch {
+        let filesystemRemoved = false;
+        try {
+          await this.remove(path, { recursive: true, force: true });
+          filesystemRemoved = true;
+        } catch {
+          // Retain the entry for an explicit retry when cleanup is uncertain.
+        }
+        if (filesystemRemoved) {
+          try {
+            await rm(this.#metadataPath(workspaceId), { force: true });
+            this.workspaces.delete(workspaceId);
+            throw new WorktreeError();
+          } catch (error) {
+            if (error instanceof WorktreeError) throw error;
+            throw new WorktreeError(undefined, workspaceId);
+          }
+        }
+        throw new WorktreeError(undefined, workspaceId);
+      }
+      return { workspaceId, name, path };
+    }
+
+    const baseline = await this.git(sourceInfo.source, ["rev-parse", "HEAD"]);
+    let reserved = false;
+    try {
+      await mkdir(path, { mode: 0o700 });
+      reserved = true;
       await this.#save(workspaceId, workspace);
     } catch (error) {
-      await this.remove(path, { recursive: true, force: true }).catch(() => {});
+      if (reserved)
+        await this.remove(path, { recursive: true, force: true }).catch(
+          () => {},
+        );
       throw error instanceof WorktreeError
         ? error
         : new WorktreeError(undefined, workspaceId);
     }
     this.workspaces.set(workspaceId, workspace);
+    try {
+      await this.git(sourceInfo.source, [
+        "worktree",
+        "add",
+        "--detach",
+        path,
+        baseline,
+      ]);
+    } catch {
+      const registered = await this.#isRegistered(sourceInfo.source, path);
+      if (registered === true || registered === null)
+        throw new WorktreeError(undefined, workspaceId);
+      let filesystemRemoved = false;
+      try {
+        await this.remove(path, { recursive: true, force: true });
+        filesystemRemoved = true;
+      } catch {
+        // Retain the entry for an explicit retry when cleanup is uncertain.
+      }
+      if (filesystemRemoved) {
+        try {
+          await rm(this.#metadataPath(workspaceId), { force: true });
+          this.workspaces.delete(workspaceId);
+          throw new WorktreeError();
+        } catch (error) {
+          if (error instanceof WorktreeError) throw error;
+          throw new WorktreeError(undefined, workspaceId);
+        }
+      }
+      throw new WorktreeError(undefined, workspaceId);
+    }
     return { workspaceId, name, path };
   }
 

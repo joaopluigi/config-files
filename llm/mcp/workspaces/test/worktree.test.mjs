@@ -99,6 +99,41 @@ test("create rolls back a Git workspace when registry persistence fails", async 
   }
 });
 
+test("named Git creation persists metadata before failed registration and cleans up", async () => {
+  const sourcePath = await repo();
+  const root = await mkdtemp(join(tmpdir(), "workspace-root-named-git-"));
+  let addSawMetadata = false;
+  const store = new WorktreeStore({
+    root,
+    git: async (cwd, args) => {
+      if (args[0] === "worktree" && args[1] === "add") {
+        const records = await readdir(join(root, "registry"));
+        addSawMetadata = records.some((entry) => entry.endsWith(".json"));
+        throw new WorktreeError();
+      }
+      return run("git", args, { cwd }).then(({ stdout }) => stdout.trim());
+    },
+  });
+  try {
+    await assert.rejects(
+      () => store.create({ sourcePath, name: "named-git" }),
+      /workspace operation failed/,
+    );
+    assert.equal(addSawMetadata, true);
+    await assert.rejects(() => realpath(join(root, "named-git")));
+    assert.deepEqual(
+      (await readdir(join(root, "registry"))).filter((name) =>
+        name.endsWith(".json"),
+      ),
+      [],
+    );
+    assert.equal(store.workspaces.size, 0);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+    await rm(sourcePath, { recursive: true, force: true });
+  }
+});
+
 test("create makes an empty workspace for an ordinary directory", async () => {
   const sourcePath = await mkdtemp(join(tmpdir(), "workspace-directory-"));
   await writeFile(join(sourcePath, "source.txt"), "keep me\n");

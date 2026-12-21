@@ -11,6 +11,7 @@ import {
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { SessionStore } from "../src/session.mjs";
+import { WorktreeStore } from "../src/worktree.mjs";
 
 test("sessions generate private durable records and sanitized listings", async () => {
   const root = await mkdtemp(join(tmpdir(), "session-root-"));
@@ -99,6 +100,58 @@ test("session listings omit records with untrusted metadata", async () => {
       },
     ]);
   } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("one session supports multiple named workspaces and rejects duplicate names safely", async () => {
+  const root = await mkdtemp(join(tmpdir(), "session-root-"));
+  const source = await mkdtemp(join(tmpdir(), "session-source-"));
+  try {
+    const sessions = new SessionStore({ root });
+    const session = await sessions.create("many-workspaces");
+    const store = new WorktreeStore({ root, sessionId: session.sessionId });
+    const first = await store.create({ sourcePath: source, name: "first" });
+    const second = await store.create({ sourcePath: source, name: "second" });
+    assert.notEqual(first.workspaceId, second.workspaceId);
+    assert.deepEqual(
+      (await sessions.list()).find((x) => x.sessionId === session.sessionId),
+      {
+        sessionId: session.sessionId,
+        createdAt: session.createdAt,
+        workspaceCount: 2,
+      },
+    );
+
+    const attempts = await Promise.allSettled([
+      store.create({ sourcePath: source, name: "duplicate" }),
+      store.create({ sourcePath: source, name: "duplicate" }),
+    ]);
+    assert.equal(attempts.filter((x) => x.status === "fulfilled").length, 1);
+    assert.equal(attempts.filter((x) => x.status === "rejected").length, 1);
+    assert.deepEqual(
+      (await sessions.list()).find((x) => x.sessionId === session.sessionId)
+        .workspaceCount,
+      3,
+    );
+    await assert.rejects(
+      () => store.create({ sourcePath: source, name: "duplicate" }),
+      /workspace operation failed/,
+    );
+    await assert.doesNotReject(() =>
+      lstat(join(root, session.sessionId, "duplicate")),
+    );
+
+    const other = await sessions.create("other-session");
+    const otherStore = new WorktreeStore({ root, sessionId: other.sessionId });
+    await otherStore.create({ sourcePath: source, name: "duplicate" });
+    assert.equal(
+      (await sessions.list()).find((x) => x.sessionId === other.sessionId)
+        .workspaceCount,
+      1,
+    );
+  } finally {
+    await rm(source, { recursive: true, force: true });
     await rm(root, { recursive: true, force: true });
   }
 });
