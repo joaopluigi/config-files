@@ -69,6 +69,25 @@ npm run dev
 
 Do not restore Electron or REST/SSE transports.
 
+## Worklog retention and garbage collection
+
+The supervisor shares the worklog root `$HOME/.local/worklogs` by default in the
+managed profiles. Sessions idle for 30 days are collected automatically; set
+`--idle-days N` to change the threshold. The policy applies to every session,
+including open, unfinished, and force-closed sessions. The collector runs at
+startup and hourly, and it removes only after rechecking the session while
+holding its external session lock.
+
+Run the collector directly for a dry run:
+
+```sh
+node gc.mjs --root "$HOME/.local/worklogs"
+```
+
+Pass `--apply` to delete eligible sessions. Direct launches retain the
+repository fallback `WORKLOG_DIR || /tmp/worklogs`; existing legacy data under
+`/tmp/worklogs` is left in place unless that path is explicitly selected.
+
 ## Structured sources
 
 Each entry may include an ordered `sources` array. Each source is a value-only

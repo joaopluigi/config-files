@@ -2,9 +2,10 @@ import { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 import { readFile, writeFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
-import { withLock } from '../storage/locks.mjs';
+import { withLock, withSessionLock } from '../storage/locks.mjs';
 import { WorklogService } from '../service/worklog.mjs';
 import {
+  sessionDir,
   registryPath,
   pathFor,
   authorized,
@@ -184,32 +185,34 @@ export function createServer() {
     },
     async (args) => {
       try {
-        const result = await withLock(registryPath(args.orchestrationId), async () => {
-          const context =
-            args.peerId === undefined
-              ? await authorized(
-                  args.orchestrationId,
-                  args.capabilityToken,
-                  undefined,
-                  'session',
-                  args.actor,
-                )
-              : await authorizedPeerMutation(
-                  args.orchestrationId,
-                  args.capabilityToken,
-                  args.peerId,
-                  args.actor,
-                );
-          if (context.forceClosed) throw new Error('worklog is force-closed');
-          const entries = await appendEntries(
-            pathFor(args.orchestrationId, args.peerId),
-            args.actor,
-            args.entries,
-            context,
-          );
-          const timing = await recordActivity(args.orchestrationId, args.peerId, false, true);
-          return { entries, timing };
-        });
+        const result = await withSessionLock(sessionDir(args.orchestrationId), async () =>
+          withLock(registryPath(args.orchestrationId), async () => {
+            const context =
+              args.peerId === undefined
+                ? await authorized(
+                    args.orchestrationId,
+                    args.capabilityToken,
+                    undefined,
+                    'session',
+                    args.actor,
+                  )
+                : await authorizedPeerMutation(
+                    args.orchestrationId,
+                    args.capabilityToken,
+                    args.peerId,
+                    args.actor,
+                  );
+            if (context.forceClosed) throw new Error('worklog is force-closed');
+            const entries = await appendEntries(
+              pathFor(args.orchestrationId, args.peerId),
+              args.actor,
+              args.entries,
+              context,
+            );
+            const timing = await recordActivity(args.orchestrationId, args.peerId, false, true);
+            return { entries, timing };
+          }),
+        );
         return text(result.entries, { timing: result.timing });
       } catch (e) {
         return fail(e.message);
@@ -265,36 +268,38 @@ export function createServer() {
     },
     async (args) => {
       try {
-        const result = await withLock(registryPath(args.orchestrationId), async () => {
-          const registry = await authorized(
-            args.orchestrationId,
-            args.capabilityToken,
-            undefined,
-            'session',
-            args.actor,
-          );
-          if (registry.forceClosed) throw new Error('worklog is force-closed');
-          if (args.sourcePeerId && !registry.peers.find((peer) => peer.id === args.sourcePeerId))
-            throw new Error('unknown peer');
-          if (!registry.peers.find((peer) => peer.id === args.targetPeerId))
-            throw new Error('unknown peer');
-          const questionId = id();
-          const entry = await appendEntry(
-            pathFor(args.orchestrationId),
-            args.item,
-            args.actor,
-            'question',
-            `[question:${questionId} source=${args.sourcePeerId ?? 'main'} target=${args.targetPeerId}] ${args.question}`,
-          );
-          registry.questions[questionId] = {
-            sourcePeerId: args.sourcePeerId ?? null,
-            targetPeerId: args.targetPeerId,
-            answered: false,
-          };
-          await writeFile(registryPath(args.orchestrationId), JSON.stringify(registry, null, 2));
-          const timing = await recordActivity(args.orchestrationId, undefined, false, true);
-          return { questionId, entry, timing };
-        });
+        const result = await withSessionLock(sessionDir(args.orchestrationId), async () =>
+          withLock(registryPath(args.orchestrationId), async () => {
+            const registry = await authorized(
+              args.orchestrationId,
+              args.capabilityToken,
+              undefined,
+              'session',
+              args.actor,
+            );
+            if (registry.forceClosed) throw new Error('worklog is force-closed');
+            if (args.sourcePeerId && !registry.peers.find((peer) => peer.id === args.sourcePeerId))
+              throw new Error('unknown peer');
+            if (!registry.peers.find((peer) => peer.id === args.targetPeerId))
+              throw new Error('unknown peer');
+            const questionId = id();
+            const entry = await appendEntry(
+              pathFor(args.orchestrationId),
+              args.item,
+              args.actor,
+              'question',
+              `[question:${questionId} source=${args.sourcePeerId ?? 'main'} target=${args.targetPeerId}] ${args.question}`,
+            );
+            registry.questions[questionId] = {
+              sourcePeerId: args.sourcePeerId ?? null,
+              targetPeerId: args.targetPeerId,
+              answered: false,
+            };
+            await writeFile(registryPath(args.orchestrationId), JSON.stringify(registry, null, 2));
+            const timing = await recordActivity(args.orchestrationId, undefined, false, true);
+            return { questionId, entry, timing };
+          }),
+        );
         return text(result);
       } catch (e) {
         return fail(e.message);
@@ -316,31 +321,34 @@ export function createServer() {
     },
     async (args) => {
       try {
-        const result = await withLock(registryPath(args.orchestrationId), async () => {
-          const registry = await authorized(
-            args.orchestrationId,
-            args.capabilityToken,
-            args.peerId,
-            'peer',
-            args.actor,
-          );
-          if (registry.forceClosed) throw new Error('worklog is force-closed');
-          const question = registry.questions[args.questionId];
-          if (!question) throw new Error('unknown question id');
-          if (question.answered) throw new Error('question already answered');
-          if (question.targetPeerId !== args.peerId) throw new Error('peer is not question target');
-          const entry = await appendEntry(
-            pathFor(args.orchestrationId, args.peerId),
-            args.item,
-            args.actor,
-            'progress',
-            `[response:${args.questionId} source=${question.targetPeerId ?? 'main'} target=${question.sourcePeerId ?? 'main'}] ${args.answer}`,
-          );
-          question.answered = true;
-          await writeFile(registryPath(args.orchestrationId), JSON.stringify(registry, null, 2));
-          const timing = await recordActivity(args.orchestrationId, args.peerId, false, true);
-          return { questionId: args.questionId, entry, timing };
-        });
+        const result = await withSessionLock(sessionDir(args.orchestrationId), async () =>
+          withLock(registryPath(args.orchestrationId), async () => {
+            const registry = await authorized(
+              args.orchestrationId,
+              args.capabilityToken,
+              args.peerId,
+              'peer',
+              args.actor,
+            );
+            if (registry.forceClosed) throw new Error('worklog is force-closed');
+            const question = registry.questions[args.questionId];
+            if (!question) throw new Error('unknown question id');
+            if (question.answered) throw new Error('question already answered');
+            if (question.targetPeerId !== args.peerId)
+              throw new Error('peer is not question target');
+            const entry = await appendEntry(
+              pathFor(args.orchestrationId, args.peerId),
+              args.item,
+              args.actor,
+              'progress',
+              `[response:${args.questionId} source=${question.targetPeerId ?? 'main'} target=${question.sourcePeerId ?? 'main'}] ${args.answer}`,
+            );
+            question.answered = true;
+            await writeFile(registryPath(args.orchestrationId), JSON.stringify(registry, null, 2));
+            const timing = await recordActivity(args.orchestrationId, args.peerId, false, true);
+            return { questionId: args.questionId, entry, timing };
+          }),
+        );
         return text(result);
       } catch (e) {
         return fail(e.message);
@@ -391,21 +399,6 @@ export function createServer() {
     },
     async (args) => {
       try {
-        const context =
-          args.peerId === undefined
-            ? await authorized(
-                args.orchestrationId,
-                args.capabilityToken,
-                undefined,
-                'session',
-                args.actor,
-              )
-            : await authorizedPeerMutation(
-                args.orchestrationId,
-                args.capabilityToken,
-                args.peerId,
-                args.actor,
-              );
         return text(
           await closeWorklog(
             args.orchestrationId,
@@ -414,7 +407,6 @@ export function createServer() {
             args.item,
             args.actor,
             args.message,
-            context,
           ),
         );
       } catch (e) {

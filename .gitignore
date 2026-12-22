@@ -8,8 +8,8 @@
 !/llm/skills/writing-clojure
 !/llm/skills/pr-review
 !/llm/skills/pr-review/**
-!/llm/skills/worktree-lifecycle
-!/llm/skills/worktree-lifecycle/**
+!/llm/skills/workspaces-lifecycle
+!/llm/skills/workspaces-lifecycle/**
 /.lsp/*
 /node_modules/
 **/node_modules/

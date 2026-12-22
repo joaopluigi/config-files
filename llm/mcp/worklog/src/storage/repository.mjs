@@ -10,7 +10,7 @@ import {
   rename,
 } from 'node:fs/promises';
 import { join } from 'node:path';
-import { withLock, withClaim } from './locks.mjs';
+import { withLock, withClaim, withSessionLock } from './locks.mjs';
 import {
   actors,
   validateActor,
@@ -421,21 +421,23 @@ export async function createSession(
   activeContinuations.add(predecessorOrchestrationId);
   try {
     return await withClaim(join(sessionDir(predecessorOrchestrationId), 'continuation'), async () =>
-      withLock(registryPath(predecessorOrchestrationId), async () =>
-        withLock(mainPath(predecessorOrchestrationId), async () => {
-          let predecessor;
-          try {
-            predecessor = await readRegistry(predecessorOrchestrationId);
-          } catch {
-            throw new Error('unknown predecessor orchestration id');
-          }
-          assertNotForceClosed(predecessor);
-          const predecessorContent = await readFile(mainPath(predecessorOrchestrationId), 'utf8');
-          const predecessorCompletion = completion(predecessorContent, predecessor.questions);
-          if (predecessorCompletion.openQuestions.length > 0)
-            throw new Error('predecessor has unresolved linked questions');
-          return publish(predecessor, predecessorCompletion);
-        }),
+      withSessionLock(sessionDir(predecessorOrchestrationId), async () =>
+        withLock(registryPath(predecessorOrchestrationId), async () =>
+          withLock(mainPath(predecessorOrchestrationId), async () => {
+            let predecessor;
+            try {
+              predecessor = await readRegistry(predecessorOrchestrationId);
+            } catch {
+              throw new Error('unknown predecessor orchestration id');
+            }
+            assertNotForceClosed(predecessor);
+            const predecessorContent = await readFile(mainPath(predecessorOrchestrationId), 'utf8');
+            const predecessorCompletion = completion(predecessorContent, predecessor.questions);
+            if (predecessorCompletion.openQuestions.length > 0)
+              throw new Error('predecessor has unresolved linked questions');
+            return publish(predecessor, predecessorCompletion);
+          }),
+        ),
       ),
     );
   } finally {
@@ -487,20 +489,22 @@ export async function createSubagent(
     '── log ──',
     '',
   ].join('\n');
-  await withLock(registryPath(orchestrationId), async () => {
-    const registry = await authorized(orchestrationId, capabilityToken);
-    assertNotForceClosed(registry);
-    await writeFile(path, header, { flag: 'wx' });
-    registry.peers.push({
-      id: peerId,
-      actor,
-      token: peerToken,
-      createdAt,
-      timing: { created_at: createdAt },
-      ...(predecessorPeerId === undefined ? {} : { predecessorPeerId, continuationReason }),
-    });
-    await writeFile(registryPath(orchestrationId), JSON.stringify(registry, null, 2));
-  });
+  await withSessionLock(sessionDir(orchestrationId), async () =>
+    withLock(registryPath(orchestrationId), async () => {
+      const registry = await authorized(orchestrationId, capabilityToken);
+      assertNotForceClosed(registry);
+      await writeFile(path, header, { flag: 'wx' });
+      registry.peers.push({
+        id: peerId,
+        actor,
+        token: peerToken,
+        createdAt,
+        timing: { created_at: createdAt },
+        ...(predecessorPeerId === undefined ? {} : { predecessorPeerId, continuationReason }),
+      });
+      await writeFile(registryPath(orchestrationId), JSON.stringify(registry, null, 2));
+    }),
+  );
   return {
     orchestrationId,
     peerId,
@@ -526,84 +530,86 @@ export async function replaceSubagent(
   validateFreeForm(goal, 'goal');
   validateFreeForm(done, 'done');
   steps.forEach((step) => validateFreeForm(step, 'plan step'));
-  return withLock(registryPath(orchestrationId), async () => {
-    const registry = await authorized(orchestrationId, capabilityToken);
-    assertNotForceClosed(registry);
-    const predecessor = peerFor(registry, predecessorPeerId);
-    if (!predecessor) throw new Error('unknown predecessor peer');
-    const predecessorPath = subagentPath(orchestrationId, predecessorPeerId);
-    const content = await readFile(predecessorPath, 'utf8');
-    const predecessorCompletion = completion(content);
-    if (predecessorCompletion.complete) throw new Error('predecessor peer is already complete');
+  return withSessionLock(sessionDir(orchestrationId), async () =>
+    withLock(registryPath(orchestrationId), async () => {
+      const registry = await authorized(orchestrationId, capabilityToken);
+      assertNotForceClosed(registry);
+      const predecessor = peerFor(registry, predecessorPeerId);
+      if (!predecessor) throw new Error('unknown predecessor peer');
+      const predecessorPath = subagentPath(orchestrationId, predecessorPeerId);
+      const content = await readFile(predecessorPath, 'utf8');
+      const predecessorCompletion = completion(content);
+      if (predecessorCompletion.complete) throw new Error('predecessor peer is already complete');
 
-    const peerId = id();
-    const peerToken = token();
-    const createdAt = new Date().toISOString();
-    const path = subagentPath(orchestrationId, peerId);
-    const header = [
-      `# worklog — ${goal}`,
-      '',
-      `working directory: ${process.cwd()}`,
-      '',
-      `goal: ${goal}`,
-      `done: ${done}`,
-      '',
-      `orchestration id: ${orchestrationId}`,
-      `peer id: ${peerId}`,
-      `actor: ${actor}`,
-      '',
-      `predecessor peer id: ${predecessorPeerId}`,
-      `continuation reason: ${continuationReason}`,
-      '',
-      'plan items',
-      ...steps.map((step, i) => `  ${i + 1}. ${step}`),
-      '',
-      '── log ──',
-      '',
-    ].join('\n');
-    await writeFile(path, header, { flag: 'wx' });
+      const peerId = id();
+      const peerToken = token();
+      const createdAt = new Date().toISOString();
+      const path = subagentPath(orchestrationId, peerId);
+      const header = [
+        `# worklog — ${goal}`,
+        '',
+        `working directory: ${process.cwd()}`,
+        '',
+        `goal: ${goal}`,
+        `done: ${done}`,
+        '',
+        `orchestration id: ${orchestrationId}`,
+        `peer id: ${peerId}`,
+        `actor: ${actor}`,
+        '',
+        `predecessor peer id: ${predecessorPeerId}`,
+        `continuation reason: ${continuationReason}`,
+        '',
+        'plan items',
+        ...steps.map((step, i) => `  ${i + 1}. ${step}`),
+        '',
+        '── log ──',
+        '',
+      ].join('\n');
+      await writeFile(path, header, { flag: 'wx' });
 
-    const replacementContext = replacementContextFor(
-      orchestrationId,
-      predecessorPeerId,
-      predecessorPath,
-      registry,
-    );
-    const completionEntries = predecessorCompletion.openItems.map((item) => ({
-      item,
-      tag: 'done',
-      message: `continuation moved to peer ${peerId} at ${path}; predecessor replaced by ${actor}: ${continuationReason}`,
-    }));
-    if (completionEntries.length > 0) {
-      await appendEntries(predecessorPath, 'orchestrator', completionEntries, replacementContext);
-      const predecessorTiming = (predecessor.timing ||= {
-        created_at: predecessor.createdAt || new Date().toISOString(),
+      const replacementContext = replacementContextFor(
+        orchestrationId,
+        predecessorPeerId,
+        predecessorPath,
+        registry,
+      );
+      const completionEntries = predecessorCompletion.openItems.map((item) => ({
+        item,
+        tag: 'done',
+        message: `continuation moved to peer ${peerId} at ${path}; predecessor replaced by ${actor}: ${continuationReason}`,
+      }));
+      if (completionEntries.length > 0) {
+        await appendEntries(predecessorPath, 'orchestrator', completionEntries, replacementContext);
+        const predecessorTiming = (predecessor.timing ||= {
+          created_at: predecessor.createdAt || new Date().toISOString(),
+        });
+        predecessorTiming.started_at ||= nextTimestamp(predecessorTiming.created_at);
+        predecessorTiming.last_activity_at = nextTimestamp(predecessorTiming.last_activity_at);
+      }
+
+      registry.peers.push({
+        id: peerId,
+        actor,
+        token: peerToken,
+        createdAt,
+        timing: { created_at: createdAt },
+        predecessorPeerId,
+        continuationReason,
       });
-      predecessorTiming.started_at ||= nextTimestamp(predecessorTiming.created_at);
-      predecessorTiming.last_activity_at = nextTimestamp(predecessorTiming.last_activity_at);
-    }
-
-    registry.peers.push({
-      id: peerId,
-      actor,
-      token: peerToken,
-      createdAt,
-      timing: { created_at: createdAt },
-      predecessorPeerId,
-      continuationReason,
-    });
-    await writeFile(registryPath(orchestrationId), JSON.stringify(registry, null, 2));
-    return {
-      orchestrationId,
-      peerId,
-      capabilityToken: peerToken,
-      path,
-      actor,
-      timing: timingFor({ timing: { created_at: createdAt } }),
-      predecessorPeerId,
-      continuationReason,
-    };
-  });
+      await writeFile(registryPath(orchestrationId), JSON.stringify(registry, null, 2));
+      return {
+        orchestrationId,
+        peerId,
+        capabilityToken: peerToken,
+        path,
+        actor,
+        timing: timingFor({ timing: { created_at: createdAt } }),
+        predecessorPeerId,
+        continuationReason,
+      };
+    }),
+  );
 }
 function goalFromContent(content) {
   return content.match(/^goal: (.*)$/m)?.[1];
@@ -835,20 +841,22 @@ export async function readViewerWorklog(orchestrationId) {
 export async function forceClose(orchestrationId, actor = 'viewer') {
   validateId(orchestrationId, 'orchestration id');
   validateFreeForm(actor, 'actor');
-  return withLock(registryPath(orchestrationId), async () => {
-    const registry = await readRegistry(orchestrationId);
-    if (registry.forceClosed) {
-      return {
-        orchestrationId,
-        forceClosed: registry.forceClosed,
-        forcedClosed: registry.forceClosed,
-        idempotent: true,
-      };
-    }
-    const forceClosed = { at: new Date().toISOString(), actor };
-    registry.forceClosed = forceClosed;
-    await writeFile(registryPath(orchestrationId), JSON.stringify(registry, null, 2));
-    return { orchestrationId, forceClosed, forcedClosed: forceClosed, idempotent: false };
+  return withSessionLock(sessionDir(orchestrationId), async () => {
+    return withLock(registryPath(orchestrationId), async () => {
+      const registry = await readRegistry(orchestrationId);
+      if (registry.forceClosed) {
+        return {
+          orchestrationId,
+          forceClosed: registry.forceClosed,
+          forcedClosed: registry.forceClosed,
+          idempotent: true,
+        };
+      }
+      const forceClosed = { at: new Date().toISOString(), actor };
+      registry.forceClosed = forceClosed;
+      await writeFile(registryPath(orchestrationId), JSON.stringify(registry, null, 2));
+      return { orchestrationId, forceClosed, forcedClosed: forceClosed, idempotent: false };
+    });
   });
 }
 
@@ -863,55 +871,59 @@ export async function closeWorklog(
 ) {
   validateFreeForm(message, 'message');
   if (!message.trim()) throw new Error('message must not be empty');
-  const registry = await authorized(
-    orchestrationId,
-    capabilityToken,
-    peerId,
-    peerId === undefined ? 'session' : 'peer',
-    actor,
-  );
-  assertNotForceClosed(registry);
-  const path = pathFor(orchestrationId, peerId);
-  return withLock(registryPath(orchestrationId), async () => {
-    return withLock(path, async () => {
-      const currentRegistry = await readRegistry(orchestrationId);
-      assertNotForceClosed(currentRegistry);
-      const before = await readFile(path, 'utf8');
-      const alreadyComplete = completion(before).complete;
-      if (alreadyComplete) {
-        const result = await sessionCompletion(orchestrationId, peerId, before);
+  return withSessionLock(sessionDir(orchestrationId), async () => {
+    const mutationContext =
+      context ??
+      (await authorized(
+        orchestrationId,
+        capabilityToken,
+        peerId,
+        peerId === undefined ? 'session' : 'peer',
+        actor,
+      ));
+    assertNotForceClosed(mutationContext.registry ?? mutationContext);
+    const path = pathFor(orchestrationId, peerId);
+    return withLock(registryPath(orchestrationId), async () => {
+      return withLock(path, async () => {
+        const currentRegistry = await readRegistry(orchestrationId);
+        assertNotForceClosed(currentRegistry);
+        const before = await readFile(path, 'utf8');
+        const alreadyComplete = completion(before).complete;
+        if (alreadyComplete) {
+          const result = await sessionCompletion(orchestrationId, peerId, before);
+          const registry = await readRegistry(orchestrationId);
+          return {
+            closed: result.complete,
+            completion: result,
+            timing: timingMetadata(registry, peerId),
+          };
+        }
+        validateAppend(before, item, 'done', allowsUnreasonedDone(path, actor, mutationContext));
+        const after = `${before}${renderEntry(item, actor, 'done', message, [])}`;
+        const result = await sessionCompletion(orchestrationId, peerId, after);
+        if (!result.complete) return { closed: false, completion: result };
+        await appendFile(path, after.slice(before.length));
         const registry = await readRegistry(orchestrationId);
+        const closedAt = new Date().toISOString();
+        const target = peerId === undefined ? registry : peerFor(registry, peerId);
+        const timing = (target.timing ||= { created_at: target.createdAt || closedAt });
+        timing.started_at ||= closedAt;
+        timing.last_activity_at = nextTimestamp(timing.last_activity_at || timing.started_at);
+        timing.closed_at = timing.last_activity_at;
+        if (peerId !== undefined) {
+          const peer = peerFor(registry, peerId);
+          if (peer) peer.completedAt = closedAt;
+        } else {
+          registry.completedAt = closedAt;
+        }
+        await writeFile(registryPath(orchestrationId), JSON.stringify(registry, null, 2));
         return {
-          closed: result.complete,
+          entry: after.slice(before.length).trim(),
+          closed: true,
           completion: result,
-          timing: timingMetadata(registry, peerId),
+          timing: timingFor(target, Date.parse(timing.closed_at)),
         };
-      }
-      validateAppend(before, item, 'done', allowsUnreasonedDone(path, actor, context));
-      const after = `${before}${renderEntry(item, actor, 'done', message, [])}`;
-      const result = await sessionCompletion(orchestrationId, peerId, after);
-      if (!result.complete) return { closed: false, completion: result };
-      await appendFile(path, after.slice(before.length));
-      const registry = await readRegistry(orchestrationId);
-      const closedAt = new Date().toISOString();
-      const target = peerId === undefined ? registry : peerFor(registry, peerId);
-      const timing = (target.timing ||= { created_at: target.createdAt || closedAt });
-      timing.started_at ||= closedAt;
-      timing.last_activity_at = nextTimestamp(timing.last_activity_at || timing.started_at);
-      timing.closed_at = timing.last_activity_at;
-      if (peerId !== undefined) {
-        const peer = peerFor(registry, peerId);
-        if (peer) peer.completedAt = closedAt;
-      } else {
-        registry.completedAt = closedAt;
-      }
-      await writeFile(registryPath(orchestrationId), JSON.stringify(registry, null, 2));
-      return {
-        entry: after.slice(before.length).trim(),
-        closed: true,
-        completion: result,
-        timing: timingFor(target, Date.parse(timing.closed_at)),
-      };
+      });
     });
   });
 }

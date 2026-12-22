@@ -2,7 +2,8 @@ import { randomBytes } from 'node:crypto';
 import { fstatSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
+import { collectSessions } from './src/storage/gc.mjs';
 
 const packageRoot = dirname(fileURLToPath(import.meta.url));
 const callerCwd = process.cwd();
@@ -13,8 +14,56 @@ const viteEntrypoint = join(appRoot, 'node_modules', 'vite', 'bin', 'vite.js');
 const host = '127.0.0.1';
 const vitePort = 5173;
 
+export function parseSupervisorArgs(argv = [], env = process.env) {
+  let worklogRoot = env.WORKLOG_DIR || '/tmp/worklogs';
+  let idleDays = 30;
+  let explicitRoot = false;
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === '--worklog-root') {
+      if (explicitRoot || index + 1 >= argv.length || !isAbsolute(argv[index + 1]))
+        throw new Error('--worklog-root requires one absolute path');
+      worklogRoot = argv[++index];
+      explicitRoot = true;
+    } else if (arg === '--idle-days') {
+      if (index + 1 >= argv.length) throw new Error('--idle-days requires one value');
+      const value = Number(argv[++index]);
+      if (!Number.isFinite(value) || value < 0)
+        throw new Error('--idle-days must be a finite non-negative number');
+      idleDays = value;
+    } else {
+      throw new Error(`unknown supervisor argument: ${arg}`);
+    }
+  }
+  return { worklogRoot, idleDays };
+}
+
 const children = new Set();
 let shuttingDown = false;
+let cancelCollector = () => {};
+
+export function startCollector(root, idleDays, intervalMs = 60 * 60 * 1000) {
+  let running = false;
+  let cancelled = false;
+  const run = async () => {
+    if (cancelled || running) return;
+    running = true;
+    try {
+      await collectSessions({ root, idleDays, apply: true });
+    } catch (error) {
+      process.stderr.write(`[worklog-supervisor] GC failed: ${error.stack || error}\n`);
+    } finally {
+      running = false;
+    }
+  };
+  void run();
+  const timer = setInterval(() => void run(), intervalMs);
+  timer.unref();
+  return () => {
+    cancelled = true;
+    clearInterval(timer);
+  };
+}
 let shutdownPromise;
 
 function log(message) {
@@ -90,6 +139,8 @@ async function shutdown(exitCode = 0) {
   if (shutdownPromise) return shutdownPromise;
   shuttingDown = true;
   shutdownPromise = (async () => {
+    cancelCollector();
+    cancelCollector = () => {};
     for (const child of children) {
       if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM');
     }
@@ -100,10 +151,13 @@ async function shutdown(exitCode = 0) {
   return shutdownPromise;
 }
 
-async function start() {
+async function start(argv = process.argv.slice(2), env = process.env) {
+  const { worklogRoot, idleDays } = parseSupervisorArgs(argv, env);
+  cancelCollector = startCollector(worklogRoot, idleDays);
   const sharedEnv = {
-    WORKLOG_DIR: process.env.WORKLOG_DIR || '/tmp/worklogs',
-    WORKLOG_MCP_TOKEN: process.env.WORKLOG_MCP_TOKEN || randomBytes(32).toString('hex'),
+    WORKLOG_DIR: worklogRoot,
+    WORKLOG_IDLE_DAYS: String(idleDays),
+    WORKLOG_MCP_TOKEN: env.WORKLOG_MCP_TOKEN || randomBytes(32).toString('hex'),
     WORKLOG_HTTP_HOST: host,
     WORKLOG_HTTP_PORT: process.env.WORKLOG_HTTP_PORT || '0',
   };
@@ -158,7 +212,9 @@ async function start() {
 process.once('SIGINT', () => void shutdown(0));
 process.once('SIGTERM', () => void shutdown(0));
 
-start().catch(async (error) => {
-  log(error.stack || error);
-  await shutdown(1);
-});
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  start().catch(async (error) => {
+    log(error.stack || error);
+    await shutdown(1);
+  });
+}

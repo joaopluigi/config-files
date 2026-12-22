@@ -10,7 +10,11 @@
     "worklog": {
       "command": "node",
       "args": [
-        "$HOME/dev/config-files/llm/mcp/worklog/supervisor.mjs"
+        "$HOME/dev/config-files/llm/mcp/worklog/supervisor.mjs",
+        "--worklog-root",
+        "$HOME/.local/worklogs",
+        "--idle-days",
+        "30"
       ],
       "env": {}
     },

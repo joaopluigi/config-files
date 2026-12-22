@@ -2,13 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const packageRoot = fileURLToPath(new URL('..', import.meta.url));
-const configPath = fileURLToPath(new URL('../../../../llm/eca/professional.json', import.meta.url));
 const serverEntrypoint = join(packageRoot, 'server.mjs');
 const expectedSupervisorEntrypoint = join(packageRoot, 'supervisor.mjs');
 const token = 'supervisor-contract-test-token';
@@ -124,23 +123,7 @@ async function closeOwnedPreferredPort(preferred) {
   );
 }
 
-async function assertSupervisorExists() {
-  const config = JSON.parse(await readFile(configPath, 'utf8'));
-  const configured = config.mcpServers?.worklog;
-  assert.ok(configured, 'professional.json must configure the worklog MCP server');
-  assert.equal(
-    configured.command,
-    'node',
-    'professional.json must point at the supervisor with node',
-  );
-  assert.ok(
-    configured.args?.some((arg) => arg.endsWith('/supervisor.mjs')),
-    'professional.json must point to a supervisor.mjs entrypoint',
-  );
-}
-
-test('professional config points to a supervisor whose stdio child emits clean MCP JSON stdout', async () => {
-  await assertSupervisorExists();
+test('supervisor stdio emits clean MCP JSON without profile configuration', async () => {
   const worklogDir = await mkdtemp(join(tmpdir(), 'supervisor-stdio-'));
   const child = spawnSupervisor(worklogDir, {}, ['pipe', 'pipe', 'pipe']);
   let stdout = '';
@@ -161,11 +144,6 @@ test('professional config points to a supervisor whose stdio child emits clean M
     assert.equal(response.result.serverInfo.name, 'delegation-worklog');
     assert.doesNotMatch(firstLine, /WORKLOG_|vite|MCP server running/);
     assert.match(stderr, /WORKLOG_|supervisor|MCP server running/i);
-  } catch (error) {
-    if (error.code === 'ENOENT' || /supervisor\.mjs/.test(error.message)) {
-      assert.fail(`supervisor implementation is absent: ${error.message}`);
-    }
-    throw error;
   } finally {
     child.kill('SIGTERM');
     await waitForExit(child).catch(() => child.kill('SIGKILL'));

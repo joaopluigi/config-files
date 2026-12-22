@@ -347,9 +347,12 @@ test('concurrent continuations publish one successor and one continuation reason
     /already in progress/,
   );
   const successors = (await readdir(root)).filter(
-    (entry) => !before.includes(entry) && entry !== predecessor.orchestrationId,
+    (entry) =>
+      !before.includes(entry) &&
+      entry !== predecessor.orchestrationId &&
+      entry !== '.session-locks',
   );
-  assert.equal(successors.length, 1);
+  assert.equal(successors.length, 1, JSON.stringify(successors));
   const fulfilled = results.find(({ status }) => status === 'fulfilled').value;
   const winningReason = fulfilled.continuationReason;
   const losingReason = winningReason === 'winner reason' ? 'loser reason' : 'winner reason';
@@ -400,7 +403,10 @@ test('separate processes publish one continuation successor and cleanly reject t
   assert.equal(results.filter(({ ok }) => !ok).length, 1);
   assert.match(results.find(({ ok }) => !ok).error, /already in progress/);
   const successors = (await readdir(root)).filter(
-    (entry) => !before.includes(entry) && entry !== predecessor.orchestrationId,
+    (entry) =>
+      !before.includes(entry) &&
+      entry !== predecessor.orchestrationId &&
+      entry !== '.session-locks',
   );
   assert.equal(successors.length, 1);
   const content = await readFile(predecessor.path, 'utf8');
